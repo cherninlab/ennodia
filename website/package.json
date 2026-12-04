@@ -18,7 +18,7 @@
     "@astrojs/react": "^4.4.2",
     "@astrojs/starlight": "^0.37.4",
     "@lucide/astro": "^1.41.0",
-    "astro": "^5.16.4",
+    "astro": "^7.4.13",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "recharts": "^3.10.1",
