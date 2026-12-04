@@ -9,6 +9,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { CompareView } from "./compare";
+import { truncate } from "./internal";
 import type { RunView } from "./runs";
 import type { TaskView } from "./tasks";
 
@@ -21,9 +22,85 @@ export type RunHistorySnapshot = {
   compare?: CompareView;
 };
 
+export type RunHistoryTaskSummary = {
+  id: string;
+  harnessId: string;
+  model?: string;
+  status: TaskView["status"];
+  elapsedMs: number;
+  timedOut: boolean;
+  exitCode?: number | null;
+  canContinue?: boolean;
+  usage?: TaskView["usage"];
+};
+
+export type RunHistorySummary = {
+  recordedAt: string;
+  runId: string;
+  status: RunView["status"];
+  mode: RunView["mode"];
+  selectedHarnessIds: string[];
+  model?: string;
+  promptPreview: string;
+  createdAt: string;
+  endedAt?: string;
+  elapsedMs: number;
+  taskIds: string[];
+  finalAnswer?: string;
+  finalAnswerChars: number;
+  keepInMind?: RunView["keepInMind"];
+  error?: string;
+  diagnosis?: { summary: string; likelyCause: string };
+  compareStatus?: CompareView["status"];
+  tasks: RunHistoryTaskSummary[];
+};
+
 export type RunHistoryListOptions = {
   limit?: number;
+  runId?: string;
 };
+
+export const DEFAULT_HISTORY_SUMMARY_ANSWER_CHARS = 500;
+
+export function summarizeHistorySnapshot(
+  snapshot: RunHistorySnapshot,
+  maxAnswerChars = DEFAULT_HISTORY_SUMMARY_ANSWER_CHARS,
+): RunHistorySummary {
+  const { run } = snapshot;
+  const answer = run.finalAnswer;
+  return {
+    recordedAt: snapshot.recordedAt,
+    runId: run.id,
+    status: run.status,
+    mode: run.mode,
+    selectedHarnessIds: run.selectedHarnessIds,
+    model: run.model,
+    promptPreview: run.promptPreview,
+    createdAt: run.createdAt,
+    endedAt: run.endedAt,
+    elapsedMs: run.elapsedMs,
+    taskIds: run.taskIds,
+    finalAnswer: answer && maxAnswerChars > 0 ? truncate(answer, maxAnswerChars) : undefined,
+    finalAnswerChars: run.finalAnswerChars,
+    keepInMind: run.keepInMind,
+    error: run.error,
+    diagnosis: run.diagnosis
+      ? { summary: run.diagnosis.summary, likelyCause: run.diagnosis.likelyCause }
+      : undefined,
+    compareStatus: snapshot.compare?.status,
+    tasks: snapshot.tasks.map((task) => ({
+      id: task.id,
+      harnessId: task.harnessId,
+      model: task.model,
+      status: task.status,
+      elapsedMs: task.elapsedMs,
+      timedOut: task.timedOut,
+      exitCode: task.exitCode,
+      canContinue: task.canContinue,
+      usage: task.usage,
+    })),
+  };
+}
 
 export type HistorySink = {
   recordRun(snapshot: RunHistorySnapshot): Promise<void> | void;
@@ -76,7 +153,11 @@ export class FileHistorySink implements HistorySink {
     options: RunHistoryListOptions = {},
   ): Promise<RunHistorySnapshot[]> {
     const limit = Math.max(1, options.limit ?? 50);
-    return dedupeByRunId(await this.readChronological())
+    const deduped = dedupeByRunId(await this.readChronological());
+    const filtered = options.runId
+      ? deduped.filter((snapshot) => snapshot.run.id === options.runId)
+      : deduped;
+    return filtered
       .sort((a, b) =>
         new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime()
       )

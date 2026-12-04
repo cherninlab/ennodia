@@ -444,7 +444,15 @@ async function loadAvailableSkills(cwd?: string): Promise<LoadedSkillDiscovery> 
   const warnings: string[] = [];
 
   for (const directory of directories) {
-    for (const filePath of listSkillFiles(directory)) {
+    let files: string[];
+    try {
+      files = listSkillFiles(directory);
+    } catch (error) {
+      warnings.push(`${directory.path}: ${errorMessage(error)}`);
+      continue;
+    }
+
+    for (const filePath of files) {
       try {
         const skill = await loadSkillFromFile(
           filePath,

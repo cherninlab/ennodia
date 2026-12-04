@@ -2,6 +2,69 @@
 
 This file records all notable Ennodia changes.
 
+## [0.6.0] - 2026-12-04
+
+### Added
+
+- Native session continuation for Claude Code, Antigravity, OpenCode, and Kilo Code alongside Codex.
+- Durable append-only session storage under `~/.ennodia/history/sessions.jsonl` so `continueTaskId` survives MCP server restarts.
+- Compact summary mode and `runId` / `detail` options for `ennodia_history`.
+- Ad-hoc macOS code signing in `native:build` and the release workflow for `darwin-arm64` and `darwin-x64` executables.
+
+### Changed
+
+- Automatic harness upgrades are now opt-in through `ENNODIA_AUTO_UPDATE=true`. Explicit upgrades remain available through `ennodia_check_harnesses` with `upgrade: true`.
+- Raised the default per-task timeout from 5 minutes to 10 minutes and added timeout and Codex-only parameter guidance in tool schemas.
+- `ennodia_get_run` now defaults to `compact: true` and omits repeated `installation` and `preflight` payloads during polling.
+- `isolateCwd` now copies tracked and unignored working-tree files in Git repositories, rebases safe in-tree relative symlinks, and refuses escaping symlinks.
+- Switched Claude Code runs to structured JSON output for clean final answers, usage capture, and accurate capacity classification.
+- Updated `@modelcontextprotocol/sdk` and `zod` runtime dependencies, pinned `npm` in the release workflow, and switched Dependabot to the `bun` ecosystem.
+
+### Fixed
+
+- Validated session persistence and continuation up front and surfaced underlying start errors on failed runs.
+- Classified Claude Code usage-limit and past-due billing failures as capacity blockers rather than bad configuration.
+- Filtered `node_modules/.bin` and relative `PATH` entries during harness discovery so `npx` cannot run project-planted binaries.
+- Prevented unreadable skill directories from throwing after `ennodia_run` starts a worker.
+- Preserved fenced code blocks inside Compare Judge and Result Advisor JSON output.
+- Kept `budget.maxChildTasks` scoped to workers when Compare is active.
+- Cleaned up Bun `.bun-build` temporary artifacts after native builds and removed dead links and unused website components.
+
+## [0.5.5] - 2026-11-16
+
+### Fixed
+
+- Handled npm 12 native package metadata output in `npm pack --json` parsing.
+
+## [0.5.4] - 2026-11-16
+
+### Added
+
+- Shipped standalone Ennodia executables for macOS, Linux, and Windows via platform optional npm packages.
+
+### Fixed
+
+- Installed baseline Bun before Windows standalone builds.
+
+## [0.5.3] - 2026-11-12
+
+### Fixed
+
+- Stopped OpenCode tasks promptly on native Go quota errors and blocked repeat calls to the exhausted route.
+
+## [0.5.2] - 2026-11-10
+
+### Fixed
+
+- Removed false readiness blockers and noisy setup warnings.
+
+## [0.5.1] - 2026-11-10
+
+### Fixed
+
+- Waited for public npm package metadata and tarballs before updating the MCP Registry listing.
+- Allowed `npm publish` to validate release authentication directly for trusted publishing.
+
 ## [0.5.0] - 2026-11-09
 
 ### Added

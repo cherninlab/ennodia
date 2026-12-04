@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -560,6 +560,31 @@ describe("EnnodiaCore", () => {
 
       await second.shutdown();
     } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("still returns the run ID when a project skills directory is unreadable", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ennodia-unreadable-skills-"));
+    const blockedSkills = join(dir, ".agents", "skills");
+    mkdirSync(blockedSkills, { recursive: true });
+    chmodSync(blockedSkills, 0o000);
+    const core = createFixtureCore();
+    try {
+      const started = await core.startRun({
+        prompt: "run despite unreadable skills dir",
+        harnessId: coreAdapter.id,
+        cwd: dir,
+        compare: false,
+        timeoutMs: 5_000,
+      });
+      expect(started.id).toBeTruthy();
+      expect(started.taskIds).toHaveLength(1);
+      const finished = await core.waitForRun(started.id, 5_000);
+      expect(finished?.status).toBe("succeeded");
+    } finally {
+      chmodSync(blockedSkills, 0o755);
+      await core.shutdown();
       await rm(dir, { recursive: true, force: true });
     }
   });

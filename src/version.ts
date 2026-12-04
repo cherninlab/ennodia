@@ -1,1 +1,1 @@
-export const ENNODIA_VERSION = "0.5.5";
+export const ENNODIA_VERSION = "0.6.0";

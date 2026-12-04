@@ -1,5 +1,10 @@
 import { expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { TaskManager } from "./tasks";
+import { RunManager } from "./runs";
+import { CompareManager } from "./compare";
 import type { HarnessAdapter, HarnessDiscovery } from "./harnesses";
 
 it("continues only the latest settled owned session and preserves its directory", async () => {
@@ -60,4 +65,73 @@ it("keeps a native session reference from an interrupted worker", async () => {
     const followup = manager.start(adapter, discovery, { prompt: "continue", continueTaskId: first.id }).task;
     expect((await manager.waitForTerminal(followup.id))?.stdout).toContain("continued");
   } finally { await manager.shutdown(); }
+});
+
+it("persists session mappings across TaskManager restarts and prevents parent reuse", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ennodia-session-store-"));
+  const storePath = join(dir, "sessions.jsonl");
+  const receivedNotices: Array<{ systemNotice?: string; prompt: string; nativeSessionId?: string }> = [];
+  const adapter: HarnessAdapter = {
+    id: "durable-session", name: "Durable session", kind: "cli", commandCandidates: [], capabilities: [],
+    supportsSessionContinuation: true,
+    systemNotices: true,
+    extractSessionId: stdout => stdout.includes("SESSION:durable") ? "durable-id" : undefined,
+    buildCommand: (_path, input) => {
+      receivedNotices.push({ systemNotice: input.systemNotice, prompt: input.prompt, nativeSessionId: input.nativeSessionId });
+      return {
+        command: process.execPath,
+        cwd: input.cwd,
+        args: ["-e", "console.log('SESSION:durable'); console.log('ok')"],
+      };
+    },
+  };
+  const discovery: HarnessDiscovery = { ...adapter, available: true, runnable: true, notes: [], commandPath: process.execPath };
+  const firstManager = new TaskManager({ sessionStorePath: storePath });
+  const secondManager = new TaskManager({ sessionStorePath: storePath });
+  try {
+    const first = firstManager.start(adapter, discovery, { prompt: "turn 1", cwd: dir, model: "m1", persistSession: true }).task;
+    await firstManager.waitForTerminal(first.id);
+    // Simulate restart using a separate TaskManager pointing to the same store.
+    expect(secondManager.getContinuationSource(first.id)?.nativeSessionId).toBe("durable-id");
+    const second = secondManager.start(adapter, discovery, { prompt: "turn 2", continueTaskId: first.id }).task;
+    expect(second.model).toBe("m1");
+    await secondManager.waitForTerminal(second.id);
+    // Turn 1 uses systemNotice; resumed turn 2 sends fresh limits in the prompt block.
+    expect(receivedNotices[0]?.systemNotice).toContain("Execution allowance:");
+    expect(receivedNotices[1]?.systemNotice).toBeUndefined();
+    expect(receivedNotices[1]?.prompt).toContain("Execution allowance:");
+    expect(receivedNotices[1]?.nativeSessionId).toBe("durable-id");
+    // Reusing the already-consumed parent turn is rejected on BOTH the original manager and a fresh manager.
+    expect(() => firstManager.start(adapter, discovery, { prompt: "dup-orig", continueTaskId: first.id })).toThrow("latest task");
+    const thirdManager = new TaskManager({ sessionStorePath: storePath });
+    try {
+      expect(() => thirdManager.start(adapter, discovery, { prompt: "dup", continueTaskId: first.id })).toThrow("latest task");
+    } finally { await thirdManager.shutdown(); }
+  } finally {
+    await firstManager.shutdown();
+    await secondManager.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("rejects session persistence up front on unsupported harnesses in RunManager", async () => {
+  const unsupported: HarnessAdapter = {
+    id: "hermes-agent", name: "Hermes Agent", kind: "cli", commandCandidates: [], capabilities: [],
+    buildCommand: () => ({ command: process.execPath, args: ["-e", "console.log('ok')"] }),
+  };
+  const discovery: HarnessDiscovery = { ...unsupported, available: true, runnable: true, notes: [], commandPath: process.execPath };
+  const taskManager = new TaskManager();
+  const compareManager = new CompareManager(taskManager, async () => ({ adapter: unsupported, discovery }));
+  const runManager = new RunManager({
+    taskManager,
+    compareManager,
+    discoverHarnesses: async () => [discovery],
+    findHarnessAdapter: () => unsupported,
+    planRoute: () => ({ category: "general", reasons: [], candidates: ["hermes-agent"], selected: "hermes-agent", parallelSuggested: false, compareSuggested: false }),
+  });
+  try {
+    await expect(runManager.start({ prompt: "x", harnessId: "hermes-agent", persistSession: true, compare: false }))
+      .rejects.toThrow("does not support session continuation");
+    expect(runManager.listViews()).toHaveLength(0);
+  } finally { await runManager.shutdown(); await taskManager.shutdown(); }
 });

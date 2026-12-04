@@ -547,6 +547,24 @@ describe("Compare prompts and parsing", () => {
       expect(parsed.analysis.confidence).toBe("high");
     }
   });
+
+  it("preserves fenced code blocks inside JSON string values", () => {
+    const codeBlock = "Use:\n```ts\nconst x = 1;\n```";
+    const fenced = "```json\n" + JSON.stringify({
+      consensus: [codeBlock],
+      contradictions: [],
+      partial_coverage: [],
+      unique_insights: [],
+      blind_spots: [],
+      risks: [],
+      confidence: "high",
+    }) + "\n```";
+    const parsed = parseJudgeAnalysis(fenced);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.analysis.consensus[0]).toBe(codeBlock);
+    }
+  });
 });
 
 const compareAdapter: HarnessAdapter = {

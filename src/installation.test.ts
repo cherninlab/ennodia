@@ -117,28 +117,29 @@ describe("Ennodia installation evidence", () => {
     expect(report.storage.harnessUpdates.enabled).toBe(false);
     expect(JSON.stringify(report)).not.toContain("SECRET_VALUE");
     expect(() => readFileSync(join(home, ".ennodia/history/runs.jsonl"))).toThrow();
-    const blocked = inspectInstallation({ home, history: { enabled: true, directory: join(obstacle, "history") }, upgradeStateDirectory: join(obstacle, "state") });
+    const blocked = inspectInstallation({ home, autoUpgrade: true, history: { enabled: true, directory: join(obstacle, "history") }, upgradeStateDirectory: join(obstacle, "state") });
     expect(blocked.checks.find(c => c.id === "history-storage")?.status).toBe("warning");
     expect(blocked.checks.find(c => c.id === "maintenance-storage")?.status).toBe("warning");
     expect(inspectInstallation({ temporaryDirectory: join(dir, "missing-temp") }).checks.find(c => c.id === "temporary-storage")?.status).toBe("fail");
   });
 
   it("sends only installation problems at MCP initialization and the full report on recheck, without provider calls", async () => {
-    const core = createDefaultEnnodiaCore({ discoverHarnesses: async () => [] });
-    const server = createEnnodiaServer(core); const client = new Client({ name: "installation-test", version: "1" });
+    const core = createDefaultEnnodiaCore({ discoverHarnesses: async () => [], historySink: undefined, runManagerOptions: { historySink: undefined } });
+    const disabledHistory = createDefaultEnnodiaCore({ discoverHarnesses: async () => [], historySink: { recordRun: () => {}, listRuns: () => [] } });
+    // Default opt-in autoUpgrade keeps a healthy checkout free of spurious limitations.
+    expect(core.getInstallation().storage.harnessUpdates.enabled).toBe(false);
+    const server = createEnnodiaServer(disabledHistory); const client = new Client({ name: "installation-test", version: "1" });
     const [ct, st] = InMemoryTransport.createLinkedPair();
     try {
       await server.connect(st); await client.connect(ct);
-      // This core runs without harness maintenance, which is a limitation.
-      expect(client.getInstructions()).toContain("Installation notes, to mention only when they affect the request: Automatic harness upgrades are disabled.");
       expect(client.getInstructions()).not.toContain('"scope"');
       const reply = await client.callTool({ name: "ennodia_check_harnesses", arguments: {} });
       const text = reply.content as { type: "text"; text: string }[];
       expect(JSON.parse(text[0]!.text)).toMatchObject({ harnesses: [], actionRequired: [], installation: { scope: "source-checkout", version: ENNODIA_VERSION } });
-      const before = core.getInstallation();
-      expect(core.getInstallation()).toBe(before);
-      expect(core.getInstallation(true)).not.toBe(before);
-    } finally { await client.close(); await server.close(); await core.shutdown(); }
+      const before = disabledHistory.getInstallation();
+      expect(disabledHistory.getInstallation()).toBe(before);
+      expect(disabledHistory.getInstallation(true)).not.toBe(before);
+    } finally { await client.close(); await server.close(); await core.shutdown(); await disabledHistory.shutdown(); }
   });
 });
 

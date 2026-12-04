@@ -1,6 +1,6 @@
-import { cpSync, existsSync, lstatSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import type {
@@ -10,7 +10,7 @@ import type {
   HarnessRunInput,
   HarnessUsage,
 } from "./harnesses";
-import { assertHarnessSettingsSupported, DEFAULT_TASK_TIMEOUT_MS, inputGuidanceNotes, withInputGuidance } from "./harnesses";
+import { assertHarnessSettingsSupported, DEFAULT_TASK_TIMEOUT_MS, inputGuidanceNotes, sanitizedDiscoveryPath, sessionContinuationHarnessIds, withInputGuidance } from "./harnesses";
 import { preview, tailItems } from "./internal";
 import { signalOwnedProcess } from "./process";
 import { HarnessReadinessError, readinessBlocked } from "./readiness";
@@ -140,6 +140,7 @@ type InternalTask = Omit<
   killTimeout?: Timer;
   forceSignalled?: boolean;
   finalMessagePath?: string;
+  extractFinalMessage?: HarnessAdapter["extractFinalMessage"];
   /** Exact temporary directory allocated by TaskManager. Keep this separate
    * from cwd because an adapter can override the command working directory. */
   isolatedCwd?: string;
@@ -154,6 +155,17 @@ type InternalTask = Omit<
   attemptStartedAtMs: number;
 };
 
+export type PersistedSessionRecord = {
+  taskId: string;
+  harnessId: string;
+  nativeSessionId: string;
+  cwd: string;
+  model?: string;
+  reasoningEffort?: HarnessRunInput["reasoningEffort"];
+  nativeSubagents?: "disabled";
+  continuationTaskId?: string;
+};
+
 export type StartTaskResult = {
   task: TaskView;
 };
@@ -165,6 +177,8 @@ export type TaskManagerOptions = {
   maxTasks?: number;
   spawn?: TaskSpawn;
   removeIsolatedCwd?: (path: string) => void;
+  /** Optional append-only JSONL file storing persistent session mappings across restarts. */
+  sessionStorePath?: string;
 };
 
 export type TaskManagerShutdownOptions = {
@@ -191,6 +205,7 @@ export class TaskManager {
   private readonly spawn: TaskSpawn;
   private readonly removeIsolatedCwd: (path: string) => void;
   private readonly ownsProcessGroups: boolean;
+  private readonly sessionStorePath?: string;
   private readonly retainedTasks = new Map<string, number>();
   private shuttingDown = false;
   private shutdownPromise?: Promise<void>;
@@ -204,9 +219,82 @@ export class TaskManager {
     this.maxTasks = Math.max(1, options.maxTasks ?? DEFAULT_MAX_TASKS);
     this.spawn = options.spawn ?? ((input) => Bun.spawn(input));
     this.ownsProcessGroups = !options.spawn && process.platform !== "win32";
+    this.sessionStorePath = options.sessionStorePath;
     this.removeIsolatedCwd = options.removeIsolatedCwd ?? ((path) => {
       rmSync(path, { recursive: true, force: true });
     });
+  }
+
+  /** Resolve a settled persistent session from memory or durable storage. */
+  getContinuationSource(taskId: string): PersistedSessionRecord | undefined {
+    const inMemory = this.tasks.get(taskId);
+    if (inMemory) {
+      if (inMemory.status === "running" || !inMemory.nativeSessionId || !inMemory.persistSession) {
+        return undefined;
+      }
+      return {
+        taskId: inMemory.id,
+        harnessId: inMemory.harnessId,
+        nativeSessionId: inMemory.nativeSessionId,
+        cwd: inMemory.cwd,
+        model: inMemory.model,
+        reasoningEffort: inMemory.reasoningEffort,
+        nativeSubagents: inMemory.nativeSubagents,
+        continuationTaskId: inMemory.continuationTaskId ??
+          (this.sessionStorePath ? loadPersistedSession(this.sessionStorePath, taskId)?.continuationTaskId : undefined),
+      };
+    }
+    return this.sessionStorePath ? loadPersistedSession(this.sessionStorePath, taskId) : undefined;
+  }
+
+  /** Validate session persistence and continuation up front before creating a run. */
+  validateSessionRequest(
+    adapter: HarnessAdapter,
+    input: Pick<HarnessRunInput, "persistSession" | "continueTaskId" | "nativeSessionId" | "isolateCwd" | "cwd">,
+  ): { previousTask?: InternalTask; previousSession?: PersistedSessionRecord } {
+    if (input.nativeSessionId) throw new Error("Use continueTaskId, not a native session ID.");
+    if ((input.persistSession || input.continueTaskId) && !adapter.supportsSessionContinuation) {
+      const supported = sessionContinuationHarnessIds();
+      const suffix = supported.length > 0 ? ` Supported harnesses: ${supported.join(", ")}.` : "";
+      throw new Error(`${adapter.name} (${adapter.id}) does not support session continuation.${suffix}`);
+    }
+    let previousTask: InternalTask | undefined;
+    let previousSession: PersistedSessionRecord | undefined;
+    if (input.continueTaskId) {
+      previousTask = this.tasks.get(input.continueTaskId);
+      if (previousTask) {
+        if (previousTask.status === "running" || !previousTask.nativeSessionId || !previousTask.persistSession) {
+          throw new Error("Continuation requires a settled persistent task owned by this TaskManager.");
+        }
+        const persistedContinuationId = this.sessionStorePath
+          ? loadPersistedSession(this.sessionStorePath, input.continueTaskId)?.continuationTaskId
+          : undefined;
+        previousSession = {
+          taskId: previousTask.id,
+          harnessId: previousTask.harnessId,
+          nativeSessionId: previousTask.nativeSessionId,
+          cwd: previousTask.cwd,
+          model: previousTask.model,
+          reasoningEffort: previousTask.reasoningEffort,
+          nativeSubagents: previousTask.nativeSubagents,
+          continuationTaskId: previousTask.continuationTaskId ?? persistedContinuationId,
+        };
+      } else if (this.sessionStorePath) {
+        previousSession = loadPersistedSession(this.sessionStorePath, input.continueTaskId);
+      }
+      if (!previousSession) {
+        throw new Error("Continuation requires a settled persistent task owned by this TaskManager.");
+      }
+      if (previousSession.continuationTaskId) throw new Error("Continue the latest task in this session, not an earlier turn.");
+      if (previousSession.harnessId !== adapter.id) throw new Error("Continuation must use the same harness.");
+      if (input.cwd && canonicalPath(input.cwd) !== canonicalPath(previousSession.cwd)) throw new Error("Continuation must use the same working directory.");
+      if (!existsSync(previousSession.cwd)) throw new Error(`Working directory does not exist: ${previousSession.cwd}`);
+      if (input.persistSession === false) throw new Error("Continuation requires session persistence.");
+    }
+    if ((input.persistSession || previousSession) && input.isolateCwd) {
+      throw new Error("Persistent sessions require a supported harness and a persistent working directory.");
+    }
+    return { previousTask, previousSession };
   }
 
   start(
@@ -224,23 +312,16 @@ export class TaskManager {
       throw new Error(`${adapter.name} is not runnable through Ennodia yet.`);
     }
 
-    if (input.nativeSessionId) throw new Error("Use continueTaskId, not a native session ID.");
-    let previous: InternalTask | undefined;
-    if (input.continueTaskId) {
-      previous = this.tasks.get(input.continueTaskId);
-      if (!previous || previous.status === "running" || !previous.nativeSessionId || !previous.persistSession) {
-        throw new Error("Continuation requires a settled persistent task owned by this TaskManager.");
-      }
-      if (previous.continuationTaskId) throw new Error("Continue the latest task in this session, not an earlier turn.");
-      if (previous.harnessId !== adapter.id) throw new Error("Continuation must use the same harness.");
-      if (input.cwd && resolve(input.cwd) !== resolve(previous.cwd)) throw new Error("Continuation must use the same working directory.");
-      if (input.persistSession === false) throw new Error("Continuation requires session persistence.");
-      input = { ...input, cwd: previous.cwd, model: input.model ?? previous.model,
-        reasoningEffort: input.reasoningEffort ?? previous.reasoningEffort,
-        nativeSubagents: input.nativeSubagents ?? previous.nativeSubagents, persistSession: true };
-    }
-    if (input.persistSession && (!adapter.supportsSessionContinuation || input.isolateCwd)) {
-      throw new Error("Persistent sessions require a supported harness and a persistent working directory.");
+    const { previousTask, previousSession } = this.validateSessionRequest(adapter, input);
+    if (previousSession) {
+      input = {
+        ...input,
+        cwd: previousSession.cwd,
+        model: input.model ?? previousSession.model,
+        reasoningEffort: input.reasoningEffort ?? previousSession.reasoningEffort,
+        nativeSubagents: input.nativeSubagents ?? previousSession.nativeSubagents,
+        persistSession: true,
+      };
     }
     assertHarnessSettingsSupported(adapter, input);
     if (adapter.supportsNativeSandbox) input = { ...input, nativeSandbox: input.nativeSandbox ?? "read-only" };
@@ -285,10 +366,11 @@ export class TaskManager {
       );
     }
     // An adapter that takes operator instructions gets Ennodia's notices
-    // there. Other workers get them as tagged blocks after the task.
+    // there on turn 1. Resumed turns send updated limits in the turn prompt
+    // so CLIs that reuse recorded system prompts do not keep an expired deadline.
     let systemNotice: string | undefined;
     let executionPrompt: string;
-    if (adapter.systemNotices) {
+    if (adapter.systemNotices && !previousSession) {
       executionPrompt = input.prompt;
       systemNotice = [
         "Ennodia, the local tool that started this session for its caller, sets these limits for the task.",
@@ -317,7 +399,7 @@ ${noticeLines.join("\n")}
         prompt: augmentedPrompt,
         systemNotice,
         finalMessagePath,
-        nativeSessionId: previous?.nativeSessionId,
+        nativeSessionId: previousSession?.nativeSessionId,
       });
       cwd = commandSpec.cwd ?? process.cwd();
 
@@ -353,7 +435,7 @@ ${noticeLines.join("\n")}
       nativeSandbox: input.nativeSandbox,
       persistSession: input.persistSession,
       continueTaskId: input.continueTaskId,
-      nativeSessionId: previous?.nativeSessionId,
+      nativeSessionId: previousSession?.nativeSessionId,
       extractSessionId: input.persistSession ? adapter.extractSessionId : undefined,
       status: "running",
       cwd,
@@ -378,6 +460,7 @@ ${noticeLines.join("\n")}
       streamReaders: new Set(),
       appliedSkills: input.skills?.map(toAppliedSkillInfo),
       finalMessagePath,
+      extractFinalMessage: adapter.extractFinalMessage,
       isolatedCwd,
       extractUsage: adapter.extractUsage,
       failureReason: adapter.failureReason,
@@ -394,7 +477,16 @@ ${noticeLines.join("\n")}
     // Publish a task only after the process exists. A synchronous spawn
     // failure must not leave a phantom running task that cannot settle.
     this.tasks.set(task.id, task);
-    if (previous) previous.continuationTaskId = task.id;
+    if (previousTask) previousTask.continuationTaskId = task.id;
+    if (previousSession && this.sessionStorePath) {
+      appendSessionStoreRecord(this.sessionStorePath, {
+        version: 1,
+        kind: "consumed",
+        taskId: previousSession.taskId,
+        continuationTaskId: task.id,
+        at: new Date().toISOString(),
+      });
+    }
     this.pruneTasks(task.id);
     this.pushEvent(task, { type: "started", message: `Task started. Execution limit: ${timeoutMs}ms (${task.timeoutSource}); deadline: ${task.deadlineAt}. This is not a completion estimate.` });
     if (guidance) {
@@ -581,7 +673,8 @@ ${noticeLines.join("\n")}
       await this.collectFinalMessage(task);
       if (terminalStatus === "succeeded" && task.failureReason) {
         try {
-          const reason = task.failureReason(task.finalMessage || task.stdout, task.stderr);
+          const failureStdout = task.extractFinalMessage ? task.stdout : (task.finalMessage || task.stdout);
+          const reason = task.failureReason(failureStdout, task.stderr);
           if (reason) {
             terminalStatus = "failed";
             this.pushEvent(task, { type: "error", message: reason });
@@ -596,6 +689,20 @@ ${noticeLines.join("\n")}
       this.clearTimers(task);
       task.status = task.cancelRequested ? "cancelled" : terminalStatus;
       task.endedAtMs = Date.now();
+      if (task.persistSession && task.nativeSessionId && this.sessionStorePath) {
+        appendSessionStoreRecord(this.sessionStorePath, {
+          version: 1,
+          kind: "session",
+          taskId: task.id,
+          harnessId: task.harnessId,
+          nativeSessionId: task.nativeSessionId,
+          cwd: canonicalPath(task.cwd),
+          model: task.model,
+          reasoningEffort: task.reasoningEffort,
+          nativeSubagents: task.nativeSubagents,
+          at: new Date(task.endedAtMs).toISOString(),
+        });
+      }
       this.touch(task);
       this.pruneTasks(task.id);
       for (const listener of this.settledListeners) {
@@ -679,25 +786,39 @@ ${noticeLines.join("\n")}
   }
 
   private async collectFinalMessage(task: InternalTask): Promise<void> {
-    if (!task.finalMessagePath) {
-      return;
+    if (task.finalMessagePath) {
+      try {
+        if (existsSync(task.finalMessagePath)) {
+          const content = (await readFile(task.finalMessagePath, "utf8")).trim();
+          if (content) {
+            task.finalMessage = content;
+          }
+          rmSync(task.finalMessagePath, { force: true });
+        }
+      } catch (error) {
+        this.pushEvent(task, {
+          type: "error",
+          message: `Failed to read final message file: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        });
+      }
     }
 
-    try {
-      if (existsSync(task.finalMessagePath)) {
-        const content = (await readFile(task.finalMessagePath, "utf8")).trim();
-        if (content) {
-          task.finalMessage = content;
+    if (task.finalMessage === undefined && task.extractFinalMessage) {
+      try {
+        const extracted = task.extractFinalMessage(task.stdout)?.trim();
+        if (extracted) {
+          task.finalMessage = extracted;
         }
-        rmSync(task.finalMessagePath, { force: true });
+      } catch (error) {
+        this.pushEvent(task, {
+          type: "error",
+          message: `Failed to extract final message: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        });
       }
-    } catch (error) {
-      this.pushEvent(task, {
-        type: "error",
-        message: `Failed to read final message file: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      });
     }
   }
 
@@ -1070,30 +1191,266 @@ function trimEventMessage(message: string): string {
   return `${message.slice(0, MAX_EVENT_MESSAGE_CHARS)}...`;
 }
 
-const ISOLATION_EXCLUDED_DIRS = new Set(["node_modules", ".git"]);
+const ISOLATION_ALWAYS_EXCLUDED = new Set(["node_modules", ".git"]);
+const ISOLATION_NON_GIT_EXCLUDED = new Set([
+  "node_modules",
+  ".git",
+  ".venv",
+  "venv",
+  "__pycache__",
+]);
+
+function canonicalPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+function isWithinRoot(rootReal: string, candidateReal: string): boolean {
+  const rel = relative(rootReal, candidateReal);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function hasExcludedSegment(relPath: string, excluded: Set<string>): boolean {
+  return relPath.split(/[\\/]/).some((segment) => excluded.has(segment));
+}
+
+function validateAncestorsWithinSource(sourceReal: string, relPath: string): void {
+  const parts = relPath.split(/[\\/]/).filter(Boolean);
+  let current = sourceReal;
+  for (let i = 0; i < parts.length - 1; i++) {
+    current = join(current, parts[i]!);
+    let stat;
+    try {
+      stat = lstatSync(current);
+    } catch {
+      return;
+    }
+    if (stat.isSymbolicLink()) {
+      let resolved: string;
+      try {
+        resolved = realpathSync(current);
+      } catch {
+        throw new Error(`Cannot isolate working directory containing symbolic link: ${current}`);
+      }
+      if (!isWithinRoot(sourceReal, resolved)) {
+        throw new Error(`Cannot isolate working directory containing symbolic link: ${current}`);
+      }
+    }
+  }
+}
+
+function copySafeIsolatedEntry(
+  sourceReal: string,
+  targetReal: string,
+  relPath: string,
+  excluded: Set<string>,
+): void {
+  if (!relPath || hasExcludedSegment(relPath, excluded)) {
+    return;
+  }
+  validateAncestorsWithinSource(sourceReal, relPath);
+  const srcPath = join(sourceReal, relPath);
+  let stat;
+  try {
+    stat = lstatSync(srcPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+
+  const destPath = join(targetReal, relPath);
+  if (stat.isSymbolicLink()) {
+    let resolved: string;
+    try {
+      resolved = realpathSync(srcPath);
+    } catch {
+      throw new Error(`Cannot isolate working directory containing symbolic link: ${srcPath}`);
+    }
+    if (!isWithinRoot(sourceReal, resolved)) {
+      throw new Error(`Cannot isolate working directory containing symbolic link: ${srcPath}`);
+    }
+    const targetRel = relative(sourceReal, resolved);
+    const rebasedDest = join(targetReal, targetRel);
+    const rebasedLink = relative(dirname(destPath), rebasedDest) || ".";
+    mkdirSync(dirname(destPath), { recursive: true });
+    symlinkSync(rebasedLink, destPath);
+    return;
+  }
+
+  if (stat.isFile()) {
+    mkdirSync(dirname(destPath), { recursive: true });
+    copyFileSync(srcPath, destPath);
+    try {
+      chmodSync(destPath, stat.mode & 0o777);
+    } catch {
+      /* mode preservation is best-effort on Windows */
+    }
+    return;
+  }
+
+  if (stat.isDirectory()) {
+    // Git ls-files emits submodule directories (gitlinks) as directory entries.
+    // Recursively isolate initialized submodules through the same safe boundary checks.
+    mkdirSync(destPath, { recursive: true });
+    copyIsolatedTree(srcPath, destPath);
+  }
+}
+
+function resolveSafeGitPath(): string | undefined {
+  const safePath = sanitizedDiscoveryPath();
+  if (!safePath) return undefined;
+  return Bun.which("git", { PATH: safePath }) ?? undefined;
+}
+
+function listGitWorkTreeFiles(sourceReal: string): string[] | undefined {
+  const gitPath = resolveSafeGitPath();
+  if (!gitPath) return undefined;
+  let probe;
+  try {
+    probe = Bun.spawnSync([gitPath, "-C", sourceReal, "rev-parse", "--is-inside-work-tree"], {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+  } catch {
+    return undefined;
+  }
+
+  if (probe.exitCode !== 0 || probe.stdout.toString().trim() !== "true") {
+    return undefined;
+  }
+
+  const listed = Bun.spawnSync(
+    [gitPath, "-C", sourceReal, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  if (listed.exitCode !== 0) {
+    const detail = listed.stderr.toString().trim() || `exit code ${listed.exitCode}`;
+    throw new Error(`Failed to list Git working tree files for isolation: ${detail}`);
+  }
+
+  const seen = new Set<string>();
+  const files: string[] = [];
+  for (const entry of listed.stdout.toString().split("\0")) {
+    if (!entry || seen.has(entry)) continue;
+    seen.add(entry);
+    files.push(entry);
+  }
+  return files;
+}
+
+function copyNonGitTree(sourceReal: string, targetReal: string, relDir = ""): void {
+  const dirPath = relDir ? join(sourceReal, relDir) : sourceReal;
+  for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
+    if (ISOLATION_NON_GIT_EXCLUDED.has(entry.name)) {
+      continue;
+    }
+    const relPath = relDir ? join(relDir, entry.name) : entry.name;
+    if (entry.isSymbolicLink() || entry.isFile()) {
+      copySafeIsolatedEntry(sourceReal, targetReal, relPath, ISOLATION_NON_GIT_EXCLUDED);
+    } else if (entry.isDirectory()) {
+      mkdirSync(join(targetReal, relPath), { recursive: true });
+      copyNonGitTree(sourceReal, targetReal, relPath);
+    }
+  }
+}
+
+function copyIsolatedTree(sourceReal: string, targetReal: string): void {
+  const gitFiles = listGitWorkTreeFiles(sourceReal);
+  if (gitFiles !== undefined) {
+    for (const relPath of gitFiles) {
+      copySafeIsolatedEntry(sourceReal, targetReal, relPath, ISOLATION_ALWAYS_EXCLUDED);
+    }
+  } else {
+    copyNonGitTree(sourceReal, targetReal);
+  }
+}
 
 function isolateDirectory(source: string): string {
+  const sourceReal = realpathSync(source);
   const target = mkdtempSync(join(tmpdir(), "ennodia-cwd-"));
+  const targetReal = realpathSync(target);
   try {
-    cpSync(source, target, {
-      recursive: true,
-      filter: (candidate) => {
-        if (ISOLATION_EXCLUDED_DIRS.has(basename(candidate))) {
-          return false;
-        }
-        if (lstatSync(candidate).isSymbolicLink()) {
-          throw new Error(
-            `Cannot isolate working directory containing symbolic link: ${candidate}`,
-          );
-        }
-        return true;
-      },
-    });
+    copyIsolatedTree(sourceReal, targetReal);
     return target;
   } catch (error) {
     rmSync(target, { recursive: true, force: true });
     throw error;
   }
+}
+
+type SessionStoreLine =
+  | {
+    version: 1;
+    kind: "session";
+    taskId: string;
+    harnessId: string;
+    nativeSessionId: string;
+    cwd: string;
+    model?: string;
+    reasoningEffort?: HarnessRunInput["reasoningEffort"];
+    nativeSubagents?: "disabled";
+    at: string;
+  }
+  | {
+    version: 1;
+    kind: "consumed";
+    taskId: string;
+    continuationTaskId: string;
+    at: string;
+  };
+
+function appendSessionStoreRecord(storePath: string, record: SessionStoreLine): void {
+  try {
+    mkdirSync(dirname(storePath), { recursive: true, mode: 0o700 });
+    appendFileSync(storePath, `\n${JSON.stringify(record)}\n`, { mode: 0o600 });
+  } catch {
+    /* Durable session storage is best-effort; in-memory continuation remains active. */
+  }
+}
+
+function loadPersistedSession(storePath: string, taskId: string): PersistedSessionRecord | undefined {
+  let text: string;
+  try {
+    text = readFileSync(storePath, "utf8");
+  } catch {
+    return undefined;
+  }
+  let found: PersistedSessionRecord | undefined;
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let parsed: SessionStoreLine;
+    try {
+      parsed = JSON.parse(line) as SessionStoreLine;
+    } catch {
+      continue;
+    }
+    if (parsed.version !== 1 || parsed.taskId !== taskId) continue;
+    if (
+      parsed.kind === "session" &&
+      typeof parsed.harnessId === "string" &&
+      typeof parsed.nativeSessionId === "string" &&
+      typeof parsed.cwd === "string"
+    ) {
+      found = {
+        taskId: parsed.taskId,
+        harnessId: parsed.harnessId,
+        nativeSessionId: parsed.nativeSessionId,
+        cwd: parsed.cwd,
+        model: parsed.model,
+        reasoningEffort: parsed.reasoningEffort,
+        nativeSubagents: parsed.nativeSubagents,
+        continuationTaskId: found?.continuationTaskId,
+      };
+    } else if (parsed.kind === "consumed" && typeof parsed.continuationTaskId === "string") {
+      if (found) {
+        found.continuationTaskId = parsed.continuationTaskId;
+      }
+    }
+  }
+  return found;
 }
 
 function cleanupFailedStartArtifacts(

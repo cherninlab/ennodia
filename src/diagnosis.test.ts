@@ -129,6 +129,34 @@ describe("diagnoseTasks", () => {
     expect(diagnosis?.suggestions.join(" ")).toContain("Starting fewer tasks on the same agent at once");
     expect(diagnosis?.suggestions.join(" ")).not.toContain("Check the requested model and command configuration");
   });
+
+  it("diagnoses Claude Code JSON and plain-text usage-limit and billing failures as capacity exhaustion", () => {
+    const cases = [
+      JSON.stringify({
+        type: "result",
+        is_error: true,
+        api_error_status: 429,
+        api_error_type: "rate_limit_error",
+        api_error: "usage_limit_reached",
+        result: "You've hit your 5-hour limit · resets 2:40pm (Europe/Amsterdam)",
+      }),
+      JSON.stringify({
+        type: "result",
+        is_error: true,
+        result: "Claude Code can't use your Claude subscription, usually because a payment is past due",
+      }),
+      "You've hit your 5-hour limit · resets 2:40pm (Europe/Amsterdam)\n",
+      "Claude Code can't use your Claude subscription, usually because a payment is past due · Pay or renew at https://claude.ai/settings/billing\n",
+    ];
+    for (const stdout of cases) {
+      const diagnosis = diagnoseTasks([taskView({ harnessId: "claude-code", harnessName: "Claude Code", stdout })]);
+      expect(diagnosis?.likelyCause).toContain("capacity was exhausted");
+      expect(diagnosis?.suggestions.join(" ")).not.toContain("Check the requested model");
+    }
+    const prose = "Summary:\nLine 2\nYou've hit your 5-hour limit is an example message in the docs.\n";
+    expect(diagnoseTasks([taskView({ harnessId: "claude-code", stdout: prose })])?.likelyCause)
+      .toBe("Provider command error or bad configuration.");
+  });
 });
 
 function taskView(overrides: Partial<TaskView> = {}): TaskView {

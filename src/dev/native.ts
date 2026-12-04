@@ -1,4 +1,4 @@
-import { copyFile, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { MIN_BUN_VERSION } from "../installation";
@@ -35,14 +35,27 @@ export async function buildNative(id = hostTargetId()): Promise<{ binary: string
   await mkdir(nativeOutput, { recursive: true });
   const executable = spec.os === "win32" ? "ennodia.exe" : "ennodia";
   const binary = join(nativeOutput, `ennodia-${id}${spec.os === "win32" ? ".exe" : ""}`);
-  const result = await Bun.build({
-    entrypoints: [join(root, "src/cli.ts")],
-    compile: { target: spec.target, outfile: binary, autoloadDotenv: false, autoloadBunfig: false },
-    minify: true,
-    sourcemap: "linked",
-    define: { ENNODIA_BUNDLED_FILES: JSON.stringify(embedded) },
-  });
+  const beforeTemp = new Set(await listBunBuildTempFiles(process.cwd()));
+  let result;
+  try {
+    result = await Bun.build({
+      entrypoints: [join(root, "src/cli.ts")],
+      compile: { target: spec.target, outfile: binary, autoloadDotenv: false, autoloadBunfig: false },
+      minify: true,
+      sourcemap: "linked",
+      define: { ENNODIA_BUNDLED_FILES: JSON.stringify(embedded) },
+    });
+  } finally {
+    for (const file of await listBunBuildTempFiles(process.cwd())) {
+      if (!beforeTemp.has(file)) {
+        await rm(join(process.cwd(), file), { force: true }).catch(() => {});
+      }
+    }
+  }
   if (!result.success) throw new AggregateError(result.logs, `Standalone build failed: ${id}`);
+  if (spec.os === "darwin" && process.platform === "darwin") {
+    await adHocSignDarwinBinary(binary);
+  }
   const directory = join(nativeOutput, "packages", id);
   await mkdir(join(directory, "bin"), { recursive: true });
   await copyFile(binary, join(directory, "bin", executable));
@@ -65,18 +78,60 @@ export async function packNative(id = hostTargetId()): Promise<string> {
   return join(nativeOutput, parsePackResult(output, name).filename);
 }
 
-if (import.meta.main) {
-  const args = process.argv.slice(2);
-  if (args.length > 1 || (args[0] && args[0] !== "--all" && !NATIVE_TARGETS.some(t => t.id === args[0]))) throw new Error("Use native:build [--all|target].");
-  const ids = args[0] === "--all" ? NATIVE_TARGETS.map(t => t.id) : [args[0] ?? hostTargetId()];
+async function listBunBuildTempFiles(dir: string): Promise<string[]> {
+  try {
+    return (await readdir(dir)).filter((name) => name.endsWith(".bun-build"));
+  } catch {
+    return [];
+  }
+}
+
+async function adHocSignDarwinBinary(binary: string): Promise<void> {
+  const sign = Bun.spawn(["codesign", "--force", "--sign", "-", binary], { stdout: "pipe", stderr: "pipe" });
+  if (await sign.exited !== 0) {
+    throw new Error(`Ad-hoc codesign failed for ${binary}: ${await new Response(sign.stderr).text()}`);
+  }
+  const verify = Bun.spawn(["codesign", "--verify", binary], { stdout: "pipe", stderr: "pipe" });
+  if (await verify.exited !== 0) {
+    throw new Error(`codesign verification failed for ${binary}: ${await new Response(verify.stderr).text()}`);
+  }
+}
+
+export async function writeChecksums(ids: readonly string[] = NATIVE_TARGETS.map(t => t.id)): Promise<void> {
+  const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const checksums: string[] = [];
   for (const id of ids) {
-    const tarball = await packNative(id);
-    const spec = NATIVE_TARGETS.find(t => t.id === id)!;
-    for (const path of [tarball, join(nativeOutput, `ennodia-${id}${spec.os === "win32" ? ".exe" : ""}`)]) {
+    const spec = NATIVE_TARGETS.find(t => t.id === id);
+    if (!spec) throw new Error(`Unsupported standalone target: ${id}`);
+    const tarball = join(nativeOutput, `cherninlab-ennodia-${id}-${pkg.version}.tgz`);
+    const binary = join(nativeOutput, `ennodia-${id}${spec.os === "win32" ? ".exe" : ""}`);
+    for (const path of [tarball, binary]) {
       checksums.push(`${createHash("sha256").update(await readFile(path)).digest("hex")}  ${path.slice(nativeOutput.length + 1)}`);
     }
-    console.log(`Built and packed ${id}: ${tarball}`);
   }
   await writeFile(join(nativeOutput, "SHA256SUMS"), checksums.join("\n") + "\n");
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === "--checksums") {
+    await writeChecksums();
+    console.log(`Wrote checksums for ${NATIVE_TARGETS.length} standalone targets.`);
+  } else {
+    const ids = args.length === 0
+      ? [hostTargetId()]
+      : args.length === 1 && args[0] === "--all"
+        ? NATIVE_TARGETS.map(t => t.id)
+        : args;
+    for (const id of ids) {
+      if (!NATIVE_TARGETS.some(t => t.id === id)) {
+        throw new Error(`Use native:build [--all|--checksums|target...]. Unsupported target: ${id}`);
+      }
+    }
+    for (const id of ids) {
+      const tarball = await packNative(id);
+      console.log(`Built and packed ${id}: ${tarball}`);
+    }
+    await writeChecksums(ids);
+  }
 }

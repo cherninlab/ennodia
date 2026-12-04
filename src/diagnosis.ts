@@ -150,20 +150,84 @@ export function hasCodexQuotaError(stdout: string): boolean {
   return false;
 }
 
+const CLAUDE_QUOTA_OR_BILLING =
+  /^(?:You've hit your (?:usage|\d+[ -]hour|weekly) limit\b|Claude Code can't use your Claude subscription\b|rate limit exceeded\b|Add credits to continue\b)|payment is past due\b/i;
+
+function claudeResultErrorText(stdout: string): string | undefined {
+  for (const line of stdout.split(/\r?\n/)) {
+    let event: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (!parsed || typeof parsed !== "object") continue;
+      event = parsed as Record<string, unknown>;
+    } catch { continue; }
+    if (event.type === "result" && event.is_error === true) {
+      if (typeof event.result === "string" && event.result.trim()) return event.result.trim();
+      if (typeof event.api_error === "string" && event.api_error.trim()) return event.api_error.trim();
+    }
+  }
+  return undefined;
+}
+
+/** Recognize Claude Code native JSON result errors and standalone plain-text limit/billing lines. */
+export function hasClaudeQuotaError(stdout: string, stderr: string): boolean {
+  for (const line of stdout.split(/\r?\n/)) {
+    let event: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(line);
+      if (!parsed || typeof parsed !== "object") continue;
+      event = parsed as Record<string, unknown>;
+    } catch { continue; }
+    if (event.type !== "result" || event.is_error !== true) continue;
+    if (
+      event.api_error === "usage_limit_reached" ||
+      event.api_error_type === "rate_limit_error" ||
+      event.api_error_status === 429
+    ) {
+      return true;
+    }
+    if (typeof event.result === "string" && CLAUDE_QUOTA_OR_BILLING.test(event.result.trim())) {
+      return true;
+    }
+  }
+
+  const stderrTrimmed = stderr.trim();
+  if (stderrTrimmed && CLAUDE_QUOTA_OR_BILLING.test(stderrTrimmed)) {
+    return true;
+  }
+
+  const stdoutTrimmed = stdout.trim();
+  if (!stderrTrimmed && stdoutTrimmed) {
+    const nonEmptyLines = stdoutTrimmed.split(/\r?\n/).filter((line) => line.trim().length > 0);
+    if (nonEmptyLines.length <= 2 && CLAUDE_QUOTA_OR_BILLING.test(stdoutTrimmed)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function hasQuotaError(task: TaskView): boolean {
-  return task.harnessId === "opencode" ? Boolean(openCodeQuotaError(task.stderr))
-    : task.harnessId === "codex" && (hasCodexQuotaError(task.stdout) || hasCodexQuotaError(task.stderr));
+  if (task.harnessId === "opencode") return Boolean(openCodeQuotaError(task.stderr));
+  if (task.harnessId === "codex") return hasCodexQuotaError(task.stdout) || hasCodexQuotaError(task.stderr);
+  if (task.harnessId === "claude-code") return hasClaudeQuotaError(task.stdout, task.stderr);
+  return false;
+}
+
+function diagnosticText(task: TaskView): string {
+  const claudeError = task.harnessId === "claude-code" ? claudeResultErrorText(task.stdout) : undefined;
+  return claudeError ? `${claudeError}\n${task.stdout}\n${task.stderr}` : `${task.stdout}\n${task.stderr}`;
 }
 
 function hasAuthenticationError(task: TaskView): boolean {
   return !task.timedOut && /^(?:Error: )?(?:Failed to authenticate:|OAuth session expired|Authentication failed:|Not logged in\b)/im
-    .test(`${task.stdout}\n${task.stderr}`);
+    .test(diagnosticText(task));
 }
 
 /** Claude Code reports, for example: "does not support this model; version 2.1.280 or newer is required". */
 function hasOutdatedCliError(task: TaskView): boolean {
   return !task.timedOut && /does not support this model[;,.]?\s*version\s+\d[\w.-]*\s+or newer is required/i
-    .test(`${task.stdout}\n${task.stderr}`);
+    .test(diagnosticText(task));
 }
 
 /** Antigravity reports, for example: "a tool required the "command"

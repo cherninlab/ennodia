@@ -279,6 +279,7 @@ export class RunManager {
     for (const harnessId of selectedHarnessIds) {
       const adapter = this.dependencies.findHarnessAdapter(harnessId);
       if (adapter) {
+        this.dependencies.taskManager.validateSessionRequest(adapter, input);
         assertHarnessSettingsSupported(adapter, input);
       }
     }
@@ -358,7 +359,15 @@ export class RunManager {
     }
 
     if (run.taskIds.length === 0) {
-      this.failRun(run, "No selected harness could start a task.");
+      const failureDetails = run.events
+        .filter((event) => event.type === "task-failed" && event.message)
+        .map((event) => event.harnessId ? `${event.harnessId}: ${event.message}` : event.message!);
+      this.failRun(
+        run,
+        failureDetails.length > 0
+          ? `No selected harness could start a task: ${failureDetails.join("; ")}`
+          : "No selected harness could start a task.",
+      );
       return this.toView(run);
     }
 

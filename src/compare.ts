@@ -1031,18 +1031,17 @@ function parseAdvisorOutput(
 }
 
 function extractJsonObject(text: string): string | undefined {
-  const withoutFence = text
-    .replace(/```json\s*/gi, "")
-    .replace(/```\s*/g, "")
-    .trim();
-  const start = withoutFence.indexOf("{");
-  const end = withoutFence.lastIndexOf("}");
+  const trimmed = text.trim();
+  const fenced = /^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?\s*```$/i.exec(trimmed);
+  const candidate = (fenced?.[1] ?? trimmed).trim();
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
 
   if (start === -1 || end === -1 || end <= start) {
     return undefined;
   }
 
-  return withoutFence.slice(start, end + 1);
+  return candidate.slice(start, end + 1);
 }
 
 /** Whether the Advisor's evidence held all of a candidate. */

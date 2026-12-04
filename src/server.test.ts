@@ -228,21 +228,73 @@ describe("MCP server tool surface", () => {
       finalAnswer: "partial evidence", finalAnswerChars: 16, error: "deadline interrupted",
       keepInMind: [{note: "Retry path remains unchecked.", whyItMatters: "Normal requests do not cover retries.", evidence: "Worker inspected only the normal path.", sourceIds: ["task:worker"], status: "unverified"}],
       diagnosis: {summary: "worker cutoff"}, events: [], plan: {selected: "codex"},
-      budget: {estimate: "repeated setup"}, promptPreview: "request", appliedSkills: [] };
+      budget: {estimate: "repeated setup"}, promptPreview: "request", appliedSkills: [],
+      installation: { version: ENNODIA_VERSION, status: "healthy" }, preflight: { checks: [] } };
     const core = {getRun: () => receipt} as unknown as EnnodiaCore;
     const server = createEnnodiaServer(core);
     const client = new Client({name: "compact-test", version: "1"});
     const [ct, st] = InMemoryTransport.createLinkedPair();
     await server.connect(st); await client.connect(ct);
     try {
-      const full = JSON.parse(resultText(await client.callTool({name: "ennodia_get_run", arguments: {runId: "run"}})));
+      const full = JSON.parse(resultText(await client.callTool({name: "ennodia_get_run", arguments: {runId: "run", compact: false}})));
       expect(full).toEqual(receipt);
-      const compact = JSON.parse(resultText(await client.callTool({name: "ennodia_get_run", arguments: {runId: "run", compact: true}})));
-      expect(compact.plan).toBeUndefined(); expect(compact.budget).toBeUndefined();
-      expect(compact.promptPreview).toBeUndefined(); expect(compact.appliedSkills).toBeUndefined();
+      const compactDefault = JSON.parse(resultText(await client.callTool({name: "ennodia_get_run", arguments: {runId: "run"}})));
+      expect(compactDefault.plan).toBeUndefined(); expect(compactDefault.budget).toBeUndefined();
+      expect(compactDefault.promptPreview).toBeUndefined(); expect(compactDefault.appliedSkills).toBeUndefined();
+      expect(compactDefault.installation).toBeUndefined(); expect(compactDefault.preflight).toBeUndefined();
       for (const key of ["status", "taskIds", "remainingMs", "finalAnswer", "finalAnswerChars", "keepInMind", "error", "diagnosis", "events"]) {
-        expect(compact[key]).toEqual(full[key]);
+        expect(compactDefault[key]).toEqual(full[key]);
       }
+    } finally { await client.close(); await server.close(); }
+  });
+
+  it("returns compact summaries from ennodia_history by default and full snapshots on request", async () => {
+    const longAnswer = "A".repeat(1200);
+    const snapshot = {
+      version: 1 as const,
+      kind: "run" as const,
+      recordedAt: "2026-12-04T10:00:00.000Z",
+      run: {
+        id: "run-hist-1",
+        status: "succeeded" as const,
+        mode: "single" as const,
+        compareMode: false as const,
+        promptPreview: "audit repo",
+        createdAt: "2026-12-04T09:59:00.000Z",
+        updatedAt: "2026-12-04T10:00:00.000Z",
+        endedAt: "2026-12-04T10:00:00.000Z",
+        elapsedMs: 60_000,
+        selectedHarnessIds: ["codex"],
+        taskIds: ["task-1"],
+        finalAnswer: longAnswer,
+        finalAnswerChars: longAnswer.length,
+        installation: { version: ENNODIA_VERSION, status: "healthy" },
+      },
+      tasks: [{ id: "task-1", harnessId: "codex", status: "succeeded", elapsedMs: 60_000, timedOut: false, exitCode: 0, stdout: "B".repeat(10_000) }],
+    };
+    const seenOptions: unknown[] = [];
+    const core = {
+      listRunHistory: async (opts: unknown) => {
+        seenOptions.push(opts);
+        return [snapshot];
+      },
+    } as unknown as EnnodiaCore;
+    const server = createEnnodiaServer(core);
+    const client = new Client({ name: "history-test", version: "1" });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    await server.connect(st); await client.connect(ct);
+    try {
+      const summary = JSON.parse(resultText(await client.callTool({ name: "ennodia_history", arguments: {} })));
+      expect(summary).toHaveLength(1);
+      expect(summary[0].runId).toBe("run-hist-1");
+      expect(summary[0].finalAnswer.length).toBeLessThanOrEqual(520);
+      expect(summary[0].finalAnswerChars).toBe(1200);
+      expect(summary[0].tasks[0].stdout).toBeUndefined();
+      expect(JSON.stringify(summary).length).toBeLessThan(2000);
+
+      const full = JSON.parse(resultText(await client.callTool({ name: "ennodia_history", arguments: { runId: "run-hist-1", detail: "full" } })));
+      expect(full).toEqual([snapshot]);
+      expect(seenOptions).toEqual([{ limit: 20, runId: undefined }, { limit: 20, runId: "run-hist-1" }]);
     } finally { await client.close(); await server.close(); }
   });
 

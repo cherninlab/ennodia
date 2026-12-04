@@ -175,7 +175,8 @@ Explicit verification uses provider capacity independently of a run's budget.
 Normal runs add no model probe calls or input-token reserves.
 A verification timeout after 25 seconds does not block the requested task or imply a setup problem.
 
-Before ordinary execution, Ennodia attempts supported upgrades once per day while no Ennodia task is active.
+Automatic upgrades are opt-in.
+Set `ENNODIA_AUTO_UPDATE=true` in the MCP server environment to enable daily upgrades before runs while no Ennodia task is active.
 Homebrew installations use their installed formula or cask.
 An npm Codex installation uses its supported npm update command.
 Other supported installations use native updaters.
@@ -185,11 +186,9 @@ Pinned or unsupported installations and failed updates require native maintenanc
 Updater success is not proof of model readiness.
 Ennodia rediscovers the version and rechecks the route.
 
-Set `ENNODIA_AUTO_UPDATE=false` in the MCP server environment to disable automatic upgrades.
 Call `ennodia_check_harnesses` with `upgrade: true` for an immediate update attempt and recheck.
 The response includes `readiness.upgrade` with the update result and native command.
 Approved Advisor plans do not upgrade during execution, so their frozen inventory remains stable.
-Automatic updates run on use.
 Ennodia does not install a background daemon.
 
 Report `actionRequired` and reduced `coverage` to the user on the first response that contains them.

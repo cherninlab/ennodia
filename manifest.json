@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.2",
   "name": "ennodia",
-  "version": "0.5.5",
+  "version": "0.6.0",
   "description": "Connects the AI agents you use: your agent hands a task to another and gets the answer back",
   "author": {
     "name": "Cherninlab"
@@ -58,6 +58,12 @@
       },
       "execution": {
         "taskSupport": "forbidden"
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://ennodia/setup.html"
+        },
+        "ui/resourceUri": "ui://ennodia/setup.html"
       }
     },
     {
@@ -213,7 +219,7 @@
             "type": "string"
           },
           "isolateCwd": {
-            "description": "Run each selected harness against an ephemeral isolated copy of cwd instead of cwd itself. Use this in parallel mode or whenever comparing skills/harnesses against the same cwd, so concurrent file writes cannot clobber each other. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task cwd is an execution trace; its temporary directory is deleted when the task becomes terminal.",
+            "description": "Run each selected harness against an ephemeral isolated copy of cwd instead of cwd itself. In Git repositories, copies tracked and unignored working-tree files only. Preserves safe in-tree relative symlinks and refuses symlinks escaping cwd before task spawn. The temporary copy is deleted when the task becomes terminal.",
             "type": "boolean"
           },
           "model": {
@@ -221,11 +227,11 @@
             "type": "string"
           },
           "persistSession": {
-            "description": "Opt in to native Codex session persistence. Requires one explicit harness and a persistent cwd. Default tasks remain ephemeral.",
+            "description": "Opt in to native session persistence (claude-code, codex, opencode, kilo, antigravity). Requires one explicit harness and a persistent cwd. Other harnesses reject this setting. Default tasks remain ephemeral.",
             "type": "boolean"
           },
           "continueTaskId": {
-            "description": "Continue the latest settled persistent task owned by this server. Use its Ennodia task ID. The working directory and harness stay the same. Each follow-up gets a new task and execution allowance.",
+            "description": "Continue the latest settled persistent task using its Ennodia task ID. Survives MCP restarts when history is enabled. Working directory and harness stay the same; each follow-up gets a new task and execution allowance.",
             "type": "string"
           },
           "reasoningEffort": {
@@ -238,15 +244,15 @@
               "max",
               "ultra"
             ],
-            "description": "Optional reasoning effort for a Codex worker. Other harnesses reject explicit effort settings; omit to preserve native defaults."
+            "description": "Codex-only: optional reasoning effort for a Codex worker. Other harnesses reject this setting; omit for non-Codex harnesses."
           },
           "nativeSubagents": {
-            "description": "Disable Codex built-in subagent tools for workers. Other harnesses reject this setting. Does not block external commands or affect Judge/Advisor tasks.",
+            "description": "Codex-only: disable Codex built-in subagent tools for workers. Other harnesses reject this setting; omit for non-Codex harnesses. Does not block external commands or affect Judge/Advisor tasks.",
             "type": "string",
             "const": "disabled"
           },
           "nativeSandbox": {
-            "description": "Codex worker native sandbox. Defaults to read-only on every turn, including continuation. Request workspace-write only for authorized edits. Other harnesses reject this setting; Judge/Advisor settings are unchanged.",
+            "description": "Codex-only: worker native sandbox. Defaults to read-only on every turn, including continuation. Request workspace-write only for authorized edits. Other harnesses reject this setting; omit for non-Codex harnesses.",
             "type": "string",
             "enum": [
               "read-only",
@@ -254,7 +260,7 @@
             ]
           },
           "timeoutMs": {
-            "description": "Per-task timeout in milliseconds. Defaults to the task manager timeout and is capped at one hour.",
+            "description": "Per-task timeout in milliseconds (default 600000 / 10 min, max 3600000). Omit to use the default; avoid values below 300000 for non-trivial code or review tasks.",
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 3600000
@@ -336,16 +342,37 @@
     {
       "name": "ennodia_history",
       "title": "List durable Ennodia run history",
-      "description": "Read terminal run receipts persisted under the local Ennodia history directory. Use after a restart to inspect previous final answers and Judge disagreement analysis.",
+      "description": "Read terminal run receipts persisted under the local Ennodia history directory. Returns compact summaries by default; pass runId and detail: 'full' to inspect a complete receipt and Judge disagreement analysis.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "limit": {
             "default": 20,
-            "description": "Maximum persisted run snapshots to return, newest first.",
+            "description": "Maximum persisted runs to return, newest first.",
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 500
+          },
+          "runId": {
+            "description": "Optional run ID to inspect a single persisted run.",
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "default": "summary",
+            "description": "summary returns compact run records with bounded answer previews; full returns complete persisted snapshots including task outputs and Compare analysis.",
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ]
+          },
+          "maxAnswerChars": {
+            "default": 500,
+            "description": "Maximum final-answer characters per run in summary mode. Use 0 to omit answer text.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200000
           }
         },
         "$schema": "http://json-schema.org/draft-07/schema#"
@@ -361,7 +388,7 @@
     {
       "name": "ennodia_get_run",
       "title": "Get Ennodia run",
-      "description": "Inspect a run or wait up to waitMs for completion, including task-specific keepInMind notes when Compare returns them. Prefer waitMs: 30000, compact: true and includeEvents: false while awaiting results. A nonterminal response means work continues; do not claim its findings were consumed.",
+      "description": "Inspect a run or wait up to waitMs for completion, including task-specific keepInMind notes when Compare returns them. Defaults to compact: true; prefer waitMs: 30000 and includeEvents: false while awaiting results. A nonterminal response means work continues; do not claim its findings were consumed.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -371,8 +398,8 @@
             "description": "Run ID returned by ennodia_run."
           },
           "compact": {
-            "default": false,
-            "description": "Omit repeated routing, budget, prompt preview and skill metadata. Preserve status, timing, task IDs, answers and errors. Answer and event limits still apply. Use false for full diagnostics.",
+            "default": true,
+            "description": "Omit repeated routing, budget, installation, preflight, prompt preview and skill metadata. Preserve status, timing, task IDs, answers, coverage, actionRequired and errors. Answer and event limits still apply. Use false for full diagnostics.",
             "type": "boolean"
           },
           "waitMs": {

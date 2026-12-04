@@ -268,7 +268,7 @@ advice `id` for polling with `ennodia_get_plan_advice`.
 | `maxSlices` | `8` | Maximum explicit worker slices. Capped at 64 and by `budget.maxChildTasks` when supplied. |
 | `maxSkillsPerSlice` | `8` | Maximum native skills on one slice. Capped at 64. |
 | `maxTotalSkillAssignments` | `32` | Maximum skill assignments across the plan. Capped at 1024. |
-| `timeoutMs` | `300000` | Timeout for the one Plan Advisor task, capped at 1 hour. |
+| `timeoutMs` | `600000` | Timeout for the one Plan Advisor task, capped at 1 hour. |
 | `budget.maxEstimatedInputTokens` | none | Fail before Plan Advisor starts, or reject its proposal, if the estimate exceeds this value. |
 | `budget.maxChildTasks` | none | Bound both the Plan Advisor start and proposed worker count. |
 
@@ -310,7 +310,7 @@ same advice cannot authorize a second launch.
 | `expectedPlanDigest` | required | Exact `planDigest` returned by `ennodia_get_plan_advice`. |
 | `cwd` | inventoried directory | Working directory for worker tasks. |
 | `isolateCwd` | `false` | Run each worker against an ephemeral isolated copy of `cwd`. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task `cwd` is an execution trace. Ennodia deletes the temporary copy after the task becomes terminal. |
-| `timeoutMs` | `300000` | Per-worker timeout, capped at 1 hour. |
+| `timeoutMs` | `600000` | Per-worker timeout, capped at 1 hour. |
 | `budget.maxEstimatedInputTokens` | none | Fail before any worker starts if the exact plan estimate exceeds this value. |
 | `budget.maxChildTasks` | none | Fail before any worker starts if the exact slice count exceeds this value. |
 
@@ -404,9 +404,9 @@ Runs usually take minutes. Poll `ennodia_get_run` at sensible intervals. Trust
 | `harnessId` | planner choice | Force one adapter by ID. |
 | `mode` | `auto` | `auto`, `single`, or `parallel`. |
 | `cwd` | server process cwd | Working directory for child commands. |
-| `isolateCwd` | `false` | Run each selected harness against an ephemeral isolated copy of `cwd`. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task `cwd` is an execution trace. Ennodia deletes the temporary copy after the task becomes terminal. |
+| `isolateCwd` | `false` | Run each selected harness against an ephemeral isolated copy of `cwd`. Git checkouts copy tracked and unignored files only. Safe in-tree relative symlinks stay intact. Escaping symlinks fail before launch. Ennodia deletes the temporary copy after the task becomes terminal. |
 | `model` | adapter default | Optional model override passed to task harnesses. |
-| `timeoutMs` | `300000` | Timeout for each child task, capped at 1 hour. |
+| `timeoutMs` | `600000` | Timeout for each child task, capped at 1 hour. Omit to use the 10-minute default. |
 | `compare` | `auto` | `auto`, `true`, or `false`. |
 | `refresh` | `false` | Re-scan harness discovery before planning. |
 | `judgeHarnessId` | Compare priority | Harness used for the Judge pass. |
@@ -439,6 +439,7 @@ Returns the current run state. Set `waitMs` to wait for completion without repea
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `runId` | required | ID returned by `ennodia_run`. |
+| `compact` | `true` | Omit repeated routing, budget, installation, preflight, prompt preview, and skill metadata. Set `false` for full diagnostics. |
 | `waitMs` | `0` | Wait up to 300000 milliseconds for a terminal state. Does not cancel or extend the run. Longer waits require a client tool timeout greater than this value. |
 | `includeEvents` | `true` | Include run event history. Set false for compact waiting responses. |
 | `maxEvents` | `100` | Maximum run events to return. Capped at 300. |
@@ -474,13 +475,16 @@ in-progress state. Terminal receipts remain available through
 
 ### `ennodia_history`
 
-Lists terminal run snapshots persisted under the local history directory. Use it
-after a restart to inspect previous final answers and Judge disagreement
-analysis.
+Lists terminal run receipts persisted under the local history directory.
+Returns compact summaries by default so history reads stay bounded.
+Pass `runId` and `detail: "full"` to inspect complete task outputs and Judge disagreement analysis.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `limit` | `20` | Maximum persisted run snapshots to return, newest first. Capped at 500. |
+| `limit` | `20` | Maximum persisted runs to return, newest first. Capped at 500. |
+| `runId` | none | Filter to one persisted run ID. |
+| `detail` | `summary` | `summary` returns compact run records. `full` returns complete persisted snapshots. |
+| `maxAnswerChars` | `500` | Maximum final-answer characters per run in summary mode. Capped at 200000. |
 
 History is enabled by default for `createDefaultEnnodiaCore`, written under
 `~/.ennodia/history/runs.jsonl`, and capped to the most recent 500 terminal
@@ -500,9 +504,9 @@ pass. Use it for debugging adapters or manual comparison workflows.
 | `harnessId` | planner choice | Force one adapter by ID. |
 | `mode` | `single` | `single` or `parallel`. |
 | `cwd` | server process cwd | Working directory for child commands. |
-| `isolateCwd` | `false` | Run each task against an ephemeral isolated copy of `cwd`. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task `cwd` is an execution trace. Ennodia deletes the temporary copy after the task becomes terminal. |
+| `isolateCwd` | `false` | Run each task against an ephemeral isolated copy of `cwd`. Git checkouts copy tracked and unignored files only. Safe in-tree relative symlinks stay intact. Escaping symlinks fail before launch. Ennodia deletes the temporary copy after the task becomes terminal. |
 | `model` | adapter default | Optional model override. |
-| `timeoutMs` | `300000` | Timeout for each child task, capped at 1 hour. |
+| `timeoutMs` | `600000` | Timeout for each child task, capped at 1 hour. Omit to use the 10-minute default. |
 | `refresh` | `false` | Re-scan harness discovery before planning. |
 | `skillIds` | `[]` | Optional installed native skill IDs for selected harnesses. |
 | `budget.maxEstimatedInputTokens` | none | Fail before starting if estimated input tokens exceed this value. |
@@ -529,7 +533,7 @@ poll them with `ennodia_get_task`, then pass the useful completed task IDs to
 | `slices[].skillIds` | inherited | Slice-specific native skill IDs. An explicit list, including `[]`, replaces batch `skillIds`. |
 | `cwd` | server process cwd | Working directory for child commands. |
 | `isolateCwd` | `false` | Run each slice against an ephemeral isolated copy of `cwd`. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task `cwd` is an execution trace. Ennodia deletes the temporary copy after the task becomes terminal. |
-| `timeoutMs` | `300000` | Timeout for each slice task, capped at 1 hour. |
+| `timeoutMs` | `600000` | Timeout for each slice task, capped at 1 hour. |
 | `refresh` | `false` | Re-scan harness discovery before resolving slice routes. |
 | `skillIds` | `[]` | Default installed native skill IDs for slices that omit `slices[].skillIds`. |
 | `includeCompareEstimate` | `true` | Include a later Judge + Result Advisor pass in the returned budget estimate. |
@@ -618,7 +622,7 @@ caller-supplied responses.
 | `synthesizerHarnessId` | deprecated | Compatibility alias for `advisorHarnessId`. Ennodia rejects conflicting values. |
 | `synthesizerModel` | deprecated | Compatibility alias for `advisorModel`. Ennodia rejects conflicting values. |
 | `cwd` | server process cwd | Working directory for the Judge and Result Advisor tasks. |
-| `timeoutMs` | `300000` | Timeout for each child task. Capped at 1 hour. |
+| `timeoutMs` | `600000` | Timeout for each child task. Capped at 1 hour. |
 | `maxOutputChars` | `80000` | Characters per task candidate loaded for Compare before the 24000-character Judge prompt cap. |
 | `budget.maxEstimatedInputTokens` | none | Fail before starting if estimated Judge/Result Advisor input tokens exceed this value. |
 | `budget.maxChildTasks` | none | Fail before starting if the Judge plus Result Advisor task count exceeds this value. |
@@ -721,12 +725,12 @@ is saved after child processes finish and their output drains. Use a bounded
 `ennodia_get_run.waitMs` call when you need to wait for the saved evidence.
 The wait limit does not stop the child process or extend its execution limit.
 
-### Persistent Codex workers
+### Persistent worker sessions
 
-Set `persistSession: true` on `ennodia_run` to retain a native Codex session.
-Use an explicit `harnessId: "codex"` and a persistent working directory.
+Set `persistSession: true` on `ennodia_run` to retain a native session on `codex`, `claude-code`, `antigravity`, `opencode`, or `kilo`.
+Use an explicit `harnessId` and a persistent working directory.
 Persistence cannot be combined with `isolateCwd`, parallel mode, or comparison.
-The Codex adapter defaults to its read-only sandbox on each turn.
+Unsupported harnesses reject persistence up front with an explicit error.
 
 After the worker settles, inspect its task receipt. If `canContinue` is true,
 pass that task ID as `continueTaskId` in the next run. The follow-up keeps the
@@ -736,10 +740,9 @@ supply new values. Each follow-up has a new task ID and execution allowance.
 Native status checks use the inherited or explicitly supplied model before the follow-up starts.
 An earlier turn cannot be used once a follow-up has started.
 
-Continuation requires a task still held by the same running Ennodia server.
-It does not import arbitrary native session IDs or restore ownership after
-a server restart. Native session files remain under the harness's retention
-policy. Ordinary runs remain ephemeral.
+When durable history is enabled, Ennodia stores session mappings under `~/.ennodia/history/sessions.jsonl` so `continueTaskId` survives MCP server restarts.
+It does not import arbitrary native session IDs.
+Native session files remain under the harness's retention policy. Ordinary runs remain ephemeral.
 
 Preflight input estimates exclude the retained native context. Use each
 turn's reported usage to assess cost. Persistence does not prove a cache hit
@@ -748,14 +751,12 @@ partial findings and files as evidence too.
 
 ### Compact status reads
 
-Set `compact: true` on `ennodia_get_run` to omit the routing plan, budget
-explanation, prompt preview, and skill metadata from repeated status reads.
-Status, timing, task IDs, answers, errors, and diagnoses remain available.
-The existing answer and event limits still apply. Use `compact: false` for
-the full receipt. The default remains false.
+`ennodia_get_run` defaults to `compact: true`.
+Compact responses omit the routing plan, budget explanation, installation report, preflight report, prompt preview, and skill metadata from repeated status reads.
+Status, timing, task IDs, answers, coverage, actionRequired, errors, and diagnoses remain available.
+The existing answer and event limits still apply. Use `compact: false` for the full receipt.
 
-For pending runs, use `waitMs: 30000`, `compact: true`, and
-`includeEvents: false` when the installed schema supports these options.
+For pending runs, use `waitMs: 30000` and `includeEvents: false`.
 A compact response is not a summary of the worker's findings. Inspect the
 answer and any partial task evidence before drawing conclusions.
 

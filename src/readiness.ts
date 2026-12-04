@@ -52,6 +52,12 @@ export function nativeReadinessFailure(stdout: string, stderr: string, allowPlai
       const event = JSON.parse(line);
       if (event.type === "error") message = typeof event.message === "string" ? event.message : event.error?.message ?? "";
       else if (event.type === "turn.failed") message = event.error?.message ?? "";
+      else if (event.type === "result" && event.is_error === true) {
+        if (event.api_error === "usage_limit_reached" || event.api_error_type === "rate_limit_error" || event.api_error_status === 429) {
+          return "quota-exhausted";
+        }
+        message = typeof event.result === "string" ? event.result : typeof event.api_error === "string" ? event.api_error : "";
+      }
       else continue;
     } catch {
       // Only status/nonce checks can distinguish plain stdout from worker prose.
@@ -60,7 +66,7 @@ export function nativeReadinessFailure(stdout: string, stderr: string, allowPlai
     message = stripVTControlCharacters(message).trim();
     if (/^(?:Error:\s*)?(?:This |The |Your )?API key (?:has expired|is expired)\b/i.test(message)) return "credentials-expired";
     if (/^(?:(?:API )?Error:\s*)?(?:Failed to authenticate\b|OAuth session expired\b|Authentication failed\b|Not logged in\b|Unauthorized\b|401\b|Re-authentication required\b|No access token found\b|Token refresh failed\b|Failed to refresh (?:OAuth|token)\b|Your authentication token .*expired\b)/i.test(message)) return "login-required";
-    if (/^(?:Error:\s*)?(?:You've hit your (?:usage|\d+[ -]hour|weekly) limit\b|quota (?:exceeded|exhausted)\b|insufficient (?:credits|balance)\b|rate limit exceeded\b|Add credits to continue\b)/i.test(message)) return "quota-exhausted";
+    if (/^(?:Error:\s*)?(?:You've hit your (?:usage|\d+[ -]hour|weekly) limit\b|Claude Code can't use your Claude subscription\b|quota (?:exceeded|exhausted)\b|insufficient (?:credits|balance)\b|rate limit exceeded\b|Add credits to continue\b)|payment is past due\b/i.test(message)) return "quota-exhausted";
     if (/^(?:Error:\s*)?(?:model .* (?:not found|not available|not supported)|unknown model\b|ModelNotFoundError\b)/i.test(message)) return "model-unavailable";
     if (/^(?:Error:\s*)?(?:No (?:API key|provider|credentials)\b|Missing .*API.?KEY\b|unrecognized arguments\b|unknown (?:option|command)\b)/i.test(message)) return "setup-required";
   }
@@ -129,7 +135,7 @@ export class HarnessReadinessManager {
     this.runner = options.runCommand ?? ((spec, timeout) => runMaintenanceCommand(spec, timeout, this.abort.signal));
     this.now = options.now ?? Date.now;
     this.stateDir = options.stateDir ?? join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "ennodia", "harnesses");
-    this.autoUpgrade = options.autoUpgrade ?? process.env.ENNODIA_AUTO_UPDATE !== "false";
+    this.autoUpgrade = options.autoUpgrade ?? process.env.ENNODIA_AUTO_UPDATE === "true";
   }
   private key(h: HarnessDiscovery, model?: string, cwd?: string): string {
     // Environment values may be secret: hash them, never expose or persist them.

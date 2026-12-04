@@ -46,6 +46,28 @@ jobs:
           no-cache: ${{ runner.os == 'Windows' }}
       - run: bun install --frozen-lockfile
       - run: bun run native:smoke
+      - name: Setup Node for macOS native packaging
+        if: runner.os == 'macOS'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+      - name: Build and ad-hoc sign macOS distributions
+        if: runner.os == 'macOS'
+        run: |
+          bun run native:build darwin-arm64 darwin-x64
+          codesign --verify dist/native/ennodia-darwin-arm64
+          codesign --verify dist/native/ennodia-darwin-x64
+      - name: Upload signed macOS distributions
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: darwin-native
+          path: |
+            dist/native/ennodia-darwin-arm64
+            dist/native/ennodia-darwin-x64
+            dist/native/cherninlab-ennodia-darwin-arm64-*.tgz
+            dist/native/cherninlab-ennodia-darwin-x64-*.tgz
+          if-no-files-found: error
 
   publish:
     name: Publish
@@ -68,8 +90,8 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
-      - name: Upgrade npm
-        run: npm install -g npm@latest
+      - name: Pin npm
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -127,8 +149,19 @@ jobs:
           echo "dist_tag=${dist_tag}" >> "$GITHUB_OUTPUT"
           echo "dry_run=${dry_run}" >> "$GITHUB_OUTPUT"
 
-      - name: Build standalone distributions
-        run: bun run native:build --all
+      - name: Build non-macOS standalone distributions
+        run: bun run native:build linux-arm64 linux-x64 linux-arm64-musl linux-x64-musl win32-x64
+
+      - name: Download signed macOS standalone distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: darwin-native
+          path: dist/native
+
+      - name: Finalize standalone checksums
+        run: |
+          chmod +x dist/native/ennodia-darwin-arm64 dist/native/ennodia-darwin-x64
+          bun run native:build --checksums
 
       - name: Dry-run native publication
         if: steps.release_mode.outputs.dry_run == 'true'

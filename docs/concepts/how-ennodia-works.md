@@ -83,7 +83,7 @@ shared task lifecycle outside the adapter: process start, output capture,
 timeout handling, cancellation, and terminal status all live in core modules.
 
 Expect this stage to take minutes, not seconds. Every child task launches a real
-agent CLI. The default per-task timeout is 5 minutes, and public tool schemas
+agent CLI. The default per-task timeout is 10 minutes, and public tool schemas
 cap requested timeouts at 1 hour.
 
 ## Watch

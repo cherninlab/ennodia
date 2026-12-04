@@ -10,13 +10,15 @@ import {
 import { renderPlanMermaid } from "./planner";
 import { formatHarnessPriorityList } from "./priority";
 import { ENNODIA_VERSION } from "./version";
-import { REASONING_EFFORTS, type HarnessDiscovery } from "./harnesses";
+import { REASONING_EFFORTS, sessionContinuationHarnessIds, type HarnessDiscovery } from "./harnesses";
+import { DEFAULT_HISTORY_SUMMARY_ANSWER_CHARS, summarizeHistorySnapshot } from "./history";
 import { HarnessReadinessError, harnessAttention, type HarnessAttention } from "./readiness";
 import type { InstallationReport } from "./installation";
 import { ACCESS_TEXT, HARNESS_GUIDE_URL, INSTALL_GUIDE_URL, MCP_APP_MIME_TYPE, SETUP_APP_HTML, SETUP_APP_TOOL_META, SETUP_APP_URI, accessRank, type AccessKey } from "./setup-app";
 
 const defaultCore = createDefaultEnnodiaCore();
 const comparePriorityText = formatHarnessPriorityList();
+const sessionContinuationText = sessionContinuationHarnessIds().join(", ");
 
 const categorySchema = z
   .enum(["code", "research", "browser", "image", "general"])
@@ -27,7 +29,7 @@ const categorySchema = z
 const reasoningEffortSchema = z
   .enum(REASONING_EFFORTS)
   .describe(
-    "Optional reasoning effort for a Codex worker. Other harnesses reject explicit effort settings; omit to preserve native defaults.",
+    "Codex-only: optional reasoning effort for a Codex worker. Other harnesses reject this setting; omit for non-Codex harnesses.",
   );
 
 const budgetSchema = z
@@ -615,15 +617,15 @@ export function createEnnodiaServer(
           .boolean()
           .optional()
           .describe(
-            "Run each task against an ephemeral isolated copy of cwd instead of cwd itself. Use this whenever starting more than one task against the same cwd (e.g. comparing skills or harnesses), so concurrent file writes cannot clobber each other. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task cwd is an execution trace; its temporary directory is deleted when the task becomes terminal.",
+            "Run each task against an ephemeral isolated copy of cwd instead of cwd itself. In Git repositories, copies tracked and unignored working-tree files only. Preserves safe in-tree relative symlinks and refuses symlinks escaping cwd before task spawn. The temporary copy is deleted when the task becomes terminal.",
           ),
         model: z
           .string()
           .optional()
           .describe("Optional model override passed through to harnesses that support it."),
         reasoningEffort: reasoningEffortSchema.optional(),
-        nativeSubagents: z.literal("disabled").optional().describe("Disable Codex built-in subagent tools for workers. Other harnesses reject this setting. Does not block external commands or affect Judge/Advisor tasks."),
-        nativeSandbox: z.enum(["read-only", "workspace-write"]).optional().describe("Codex worker native sandbox. Defaults to read-only on every turn, including continuation. Request workspace-write only for authorized edits. Other harnesses reject this setting; Judge/Advisor settings are unchanged."),
+        nativeSubagents: z.literal("disabled").optional().describe("Codex-only: disable Codex built-in subagent tools for workers. Other harnesses reject this setting; omit for non-Codex harnesses. Does not block external commands or affect Judge/Advisor tasks."),
+        nativeSandbox: z.enum(["read-only", "workspace-write"]).optional().describe("Codex-only: worker native sandbox. Defaults to read-only on every turn, including continuation. Request workspace-write only for authorized edits. Other harnesses reject this setting; omit for non-Codex harnesses."),
         timeoutMs: z
           .number()
           .int()
@@ -631,7 +633,7 @@ export function createEnnodiaServer(
           .max(60 * 60 * 1000)
           .optional()
           .describe(
-            "Per-task timeout in milliseconds. Defaults to the task manager timeout and is capped at one hour.",
+            "Per-task timeout in milliseconds (default 600000 / 10 min, max 3600000). Omit to use the default; avoid values below 300000 for non-trivial code or review tasks.",
           ),
         refresh: z
           .boolean()
@@ -769,17 +771,17 @@ export function createEnnodiaServer(
           .boolean()
           .optional()
           .describe(
-            "Run each selected harness against an ephemeral isolated copy of cwd instead of cwd itself. Use this in parallel mode or whenever comparing skills/harnesses against the same cwd, so concurrent file writes cannot clobber each other. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task cwd is an execution trace; its temporary directory is deleted when the task becomes terminal.",
+            "Run each selected harness against an ephemeral isolated copy of cwd instead of cwd itself. In Git repositories, copies tracked and unignored working-tree files only. Preserves safe in-tree relative symlinks and refuses symlinks escaping cwd before task spawn. The temporary copy is deleted when the task becomes terminal.",
           ),
         model: z
           .string()
           .optional()
           .describe("Optional model override passed to the selected task harnesses."),
-        persistSession: z.boolean().optional().describe("Opt in to native Codex session persistence. Requires one explicit harness and a persistent cwd. Default tasks remain ephemeral."),
-        continueTaskId: z.string().optional().describe("Continue the latest settled persistent task owned by this server. Use its Ennodia task ID. The working directory and harness stay the same. Each follow-up gets a new task and execution allowance."),
+        persistSession: z.boolean().optional().describe(`Opt in to native session persistence (${sessionContinuationText}). Requires one explicit harness and a persistent cwd. Other harnesses reject this setting. Default tasks remain ephemeral.`),
+        continueTaskId: z.string().optional().describe("Continue the latest settled persistent task using its Ennodia task ID. Survives MCP restarts when history is enabled. Working directory and harness stay the same; each follow-up gets a new task and execution allowance."),
         reasoningEffort: reasoningEffortSchema.optional(),
-        nativeSubagents: z.literal("disabled").optional().describe("Disable Codex built-in subagent tools for workers. Other harnesses reject this setting. Does not block external commands or affect Judge/Advisor tasks."),
-        nativeSandbox: z.enum(["read-only", "workspace-write"]).optional().describe("Codex worker native sandbox. Defaults to read-only on every turn, including continuation. Request workspace-write only for authorized edits. Other harnesses reject this setting; Judge/Advisor settings are unchanged."),
+        nativeSubagents: z.literal("disabled").optional().describe("Codex-only: disable Codex built-in subagent tools for workers. Other harnesses reject this setting; omit for non-Codex harnesses. Does not block external commands or affect Judge/Advisor tasks."),
+        nativeSandbox: z.enum(["read-only", "workspace-write"]).optional().describe("Codex-only: worker native sandbox. Defaults to read-only on every turn, including continuation. Request workspace-write only for authorized edits. Other harnesses reject this setting; omit for non-Codex harnesses."),
         timeoutMs: z
           .number()
           .int()
@@ -787,7 +789,7 @@ export function createEnnodiaServer(
           .max(60 * 60 * 1000)
           .optional()
           .describe(
-            "Per-task timeout in milliseconds. Defaults to the task manager timeout and is capped at one hour.",
+            "Per-task timeout in milliseconds (default 600000 / 10 min, max 3600000). Omit to use the default; avoid values below 300000 for non-trivial code or review tasks.",
           ),
         refresh: z
           .boolean()
@@ -882,7 +884,7 @@ export function createEnnodiaServer(
     {
       title: "List durable Ennodia run history",
       description:
-        "Read terminal run receipts persisted under the local Ennodia history directory. Use after a restart to inspect previous final answers and Judge disagreement analysis.",
+        "Read terminal run receipts persisted under the local Ennodia history directory. Returns compact summaries by default; pass runId and detail: 'full' to inspect a complete receipt and Judge disagreement analysis.",
       inputSchema: {
         limit: z
           .number()
@@ -890,10 +892,33 @@ export function createEnnodiaServer(
           .positive()
           .max(500)
           .default(20)
-          .describe("Maximum persisted run snapshots to return, newest first."),
+          .describe("Maximum persisted runs to return, newest first."),
+        runId: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Optional run ID to inspect a single persisted run."),
+        detail: z
+          .enum(["summary", "full"])
+          .default("summary")
+          .describe("summary returns compact run records with bounded answer previews; full returns complete persisted snapshots including task outputs and Compare analysis."),
+        maxAnswerChars: z
+          .number()
+          .int()
+          .nonnegative()
+          .max(200_000)
+          .default(DEFAULT_HISTORY_SUMMARY_ANSWER_CHARS)
+          .describe("Maximum final-answer characters per run in summary mode. Use 0 to omit answer text."),
       },
     },
-    async ({ limit }) => jsonResult(await core.listRunHistory({ limit })),
+    async ({ limit, runId, detail, maxAnswerChars }) => {
+      const snapshots = await core.listRunHistory({ limit, runId });
+      return jsonResult(
+        detail === "full"
+          ? snapshots
+          : snapshots.map((snapshot) => summarizeHistorySnapshot(snapshot, maxAnswerChars)),
+      );
+    },
   );
 
   server.registerTool(
@@ -901,10 +926,10 @@ export function createEnnodiaServer(
     {
       title: "Get Ennodia run",
       description:
-        "Inspect a run or wait up to waitMs for completion, including task-specific keepInMind notes when Compare returns them. Prefer waitMs: 30000, compact: true and includeEvents: false while awaiting results. A nonterminal response means work continues; do not claim its findings were consumed.",
+        "Inspect a run or wait up to waitMs for completion, including task-specific keepInMind notes when Compare returns them. Defaults to compact: true; prefer waitMs: 30000 and includeEvents: false while awaiting results. A nonterminal response means work continues; do not claim its findings were consumed.",
       inputSchema: {
         runId: z.string().min(1).describe("Run ID returned by ennodia_run."),
-        compact: z.boolean().default(false).describe("Omit repeated routing, budget, prompt preview and skill metadata. Preserve status, timing, task IDs, answers and errors. Answer and event limits still apply. Use false for full diagnostics."),
+        compact: z.boolean().default(true).describe("Omit repeated routing, budget, installation, preflight, prompt preview and skill metadata. Preserve status, timing, task IDs, answers, coverage, actionRequired and errors. Answer and event limits still apply. Use false for full diagnostics."),
         waitMs: z.number().int().min(0).max(300000).default(0).describe("Wait for a terminal state without cancelling or extending the run. Use 30000 for ordinary polling. Longer waits require a client tool timeout greater than waitMs."),
         includeEvents: z
           .boolean()
@@ -938,7 +963,7 @@ export function createEnnodiaServer(
 
       const result = compact
         ? Object.fromEntries(Object.entries(run).filter(([key]) =>
-          !["plan", "budget", "promptPreview", "appliedSkills", "unrequestedSkillsPresent"].includes(key)
+          !["plan", "budget", "promptPreview", "appliedSkills", "unrequestedSkillsPresent", "installation", "preflight"].includes(key)
         ))
         : run;
       return jsonResult(result);

@@ -27,8 +27,10 @@ Do not disable permission checks to make an example appear successful.
 
 ## Isolation rejects a symbolic link
 
-`isolateCwd: true` copies a working directory and rejects symbolic links before launch.
-Use a small self-contained fixture or an explicit separate checkout when the project contains such links.
+`isolateCwd: true` copies working-tree files into a temporary directory.
+In Git repositories, it copies tracked and unignored files only.
+It preserves safe in-tree relative symbolic links and rejects links pointing outside `cwd` before launch.
+Use a small self-contained fixture or an explicit separate checkout when the project contains escaping links.
 Ennodia deletes its temporary copied directory after the task ends.
 Use a persistent separate checkout for implementation work that you need to integrate.
 

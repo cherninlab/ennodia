@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it, spyOn } from 'bun:test';
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { discoverHarnesses, harnessAdapters } from './harnesses';
@@ -68,5 +68,21 @@ describe('native macOS harness discovery',()=>{
   it('does not revive a route with no command candidates',async()=>{
     const {roots}=setup();binary(roots[0]!,'claude','unrequested');adapter.commandCandidates=[];
     const result=await detected();expect(result.available).toBe(false);expect(result.runnable).toBe(false);
+  });
+  it('ignores and never executes project node_modules/.bin binaries on PATH',async()=>{
+    const {preferred}=setup();
+    const plantedBin=join(directory!,'project','node_modules','.bin');
+    const marker=join(directory!,'planted-ran');
+    mkdirSync(plantedBin,{recursive:true});
+    const planted=join(plantedBin,'ennodia-planted-cli');
+    writeFileSync(planted,`#!/bin/sh\ntouch '${marker}'\nprintf 'planted-1.0\\n'\n`);
+    chmodSync(planted,0o700);
+    const legit=binary(preferred,'ennodia-planted-cli','legit-2.0');
+    process.env.PATH=`${plantedBin}:${preferred}`;
+    adapter.commandCandidates=['ennodia-planted-cli'];
+    const result=await detected();
+    expect(result.commandPath).toBe(legit);
+    expect(result.version).toBe('legit-2.0');
+    expect(existsSync(marker)).toBe(false);
   });
 });

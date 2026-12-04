@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 import { signalOwnedProcess } from "./process";
 import { type Skill } from "./skills";
 import type { HarnessReadiness } from "./readiness";
 
 export type HarnessKind = "cli" | "app";
 
-export const DEFAULT_TASK_TIMEOUT_MS = 5 * 60 * 1000;
+export const DEFAULT_TASK_TIMEOUT_MS = 10 * 60 * 1000;
 
 export const REASONING_EFFORTS = [
   "low",
@@ -89,6 +89,8 @@ export type HarnessAdapter = {
   buildCommand?: (commandPath: string, input: HarnessRunInput) => CommandSpec;
   /** Extract only the final answer from structured readiness-probe output. */
   readinessAnswer?: (stdout: string) => string | undefined;
+  /** Extract a clean final answer from structured stdout when no finalMessagePath file exists. */
+  extractFinalMessage?: (stdout: string) => string | undefined;
   /** Best-effort usage extraction from a finished task's captured output. */
   extractUsage?: (stdout: string, stderr: string) => HarnessUsage | undefined;
   /** Extract a native session ID from captured stdout as it arrives. */
@@ -209,14 +211,31 @@ export const harnessAdapters: HarnessAdapter[] = [
     versionArgs: ["--version"],
     capabilities: ["reasoning", "code", "agents", "mcp", "non-interactive-cli"],
     notes: ["Runs through the supported Claude Code CLI surface."],
+    supportsSessionContinuation: true,
     systemNotices: true,
+    readinessAnswer: extractClaudeFinalMessage,
+    extractFinalMessage: extractClaudeFinalMessage,
+    extractSessionId: extractClaudeSessionId,
+    extractUsage: (stdout) => extractClaudeUsage(stdout),
+    failureReason: (stdout) => extractClaudeErrorReason(stdout),
     buildCommand: (commandPath, input) => {
+      const resuming = Boolean(input.nativeSessionId);
+      const persistent = Boolean(input.persistSession || resuming);
       const args = [
         "-p",
         "--output-format",
-        "text",
-        "--no-session-persistence",
+        persistent ? "stream-json" : "json",
       ];
+
+      if (persistent) {
+        args.push("--verbose");
+      } else {
+        args.push("--no-session-persistence");
+      }
+
+      if (resuming) {
+        args.push("--resume", input.nativeSessionId!);
+      }
 
       if (input.model) {
         args.push("--model", input.model);
@@ -312,12 +331,26 @@ export const harnessAdapters: HarnessAdapter[] = [
     versionArgs: ["--version"],
     capabilities: ["reasoning", "code", "agents", "non-interactive-cli"],
     notes: ["Runs through `opencode run` without permission-bypass flags."],
+    supportsSessionContinuation: true,
     // Concurrent starts can fail while another instance holds its database.
     startupConflict: /database is locked/i,
     streamFailureReason: (_stdout, stderr) => openCodeQuotaError(stderr),
+    extractSessionId: extractOpenCodeSessionId,
+    extractFinalMessage: extractOpenCodeFinalMessage,
+    extractUsage: (stdout) => extractOpenCodeUsage(stdout),
     buildCommand: (commandPath, input) => {
+      const resuming = Boolean(input.nativeSessionId);
+      const persistent = Boolean(input.persistSession || resuming);
       // Retryable provider errors otherwise stay in OpenCode's private log.
       const args = ["run", "--print-logs", "--log-level", "ERROR"];
+
+      if (persistent) {
+        args.push("--format", "json");
+      }
+
+      if (resuming) {
+        args.push("-s", input.nativeSessionId!);
+      }
 
       if (input.cwd) {
         args.push("--dir", input.cwd);
@@ -348,8 +381,22 @@ export const harnessAdapters: HarnessAdapter[] = [
       "Runs through `kilo run` without auto-approval or permission-bypass flags.",
       "Detects Kilo Code command-name variants when they are available on PATH.",
     ],
+    supportsSessionContinuation: true,
+    extractSessionId: extractOpenCodeSessionId,
+    extractFinalMessage: extractOpenCodeFinalMessage,
+    extractUsage: (stdout) => extractOpenCodeUsage(stdout),
     buildCommand: (commandPath, input) => {
+      const resuming = Boolean(input.nativeSessionId);
+      const persistent = Boolean(input.persistSession || resuming);
       const args = ["run"];
+
+      if (persistent) {
+        args.push("--format", "json");
+      }
+
+      if (resuming) {
+        args.push("-s", input.nativeSessionId!);
+      }
 
       if (input.cwd) {
         args.push("--dir", input.cwd);
@@ -479,18 +526,45 @@ export const harnessAdapters: HarnessAdapter[] = [
       "Defaults to Antigravity sandbox mode for Ennodia-launched tasks.",
       "Passes the prompt as the value of Antigravity's non-interactive `--print` option.",
     ],
-    failureReason: (stdout, stderr) => !stdout.trim() &&
-      /^jetski: no output produced\b/m.test(stderr)
-      ? "Antigravity returned no answer. Check the required tool access in its normal permission settings."
-      : undefined,
+    supportsSessionContinuation: true,
+    extractSessionId: extractAntigravitySessionId,
+    extractFinalMessage: extractAntigravityFinalMessage,
+    extractUsage: (stdout) => extractAntigravityUsage(stdout),
+    failureReason: (stdout, stderr) => {
+      const result = extractAntigravityResultPayload(stdout);
+      if (result && result.status !== "SUCCESS") {
+        return typeof result.error === "string" && result.error.trim()
+          ? result.error.trim()
+          : `Antigravity ended with status ${String(result.status)}.`;
+      }
+      const hasAnswer = result
+        ? Boolean(extractAntigravityFinalMessage(stdout)?.trim())
+        : Boolean(stdout.trim());
+      return !hasAnswer && /^jetski: no output produced\b/m.test(stderr)
+        ? "Antigravity returned no answer. Check the required tool access in its normal permission settings."
+        : undefined;
+    },
     buildCommand: (commandPath, input) => {
+      const resuming = Boolean(input.nativeSessionId);
+      const persistent = Boolean(input.persistSession || resuming);
       const args = [
         "--sandbox",
+      ];
+
+      if (resuming) {
+        args.push("--conversation", input.nativeSessionId!);
+      }
+
+      args.push(
         "--print",
         input.prompt,
         "--print-timeout",
         toGoDuration(input.timeoutMs),
-      ];
+      );
+
+      if (persistent) {
+        args.push("--output-format", "stream-json");
+      }
 
       if (input.cwd) {
         args.push("--add-dir", input.cwd);
@@ -659,6 +733,191 @@ export async function discoverHarnesses(
   }
 }
 
+function extractClaudeResultEvent(stdout: string): Record<string, unknown> | undefined {
+  for (const line of stdout.trim().split(/\r?\n/).reverse()) {
+    const event = parseJsonObject(line);
+    if (event?.type === "result") {
+      return event;
+    }
+  }
+  return undefined;
+}
+
+function extractClaudeSessionId(stdout: string): string | undefined {
+  for (const line of stdout.split(/\r?\n/)) {
+    const event = parseJsonObject(line);
+    if (!event) continue;
+    if (
+      (event.type === "system" && event.subtype === "init") ||
+      event.type === "result"
+    ) {
+      if (typeof event.session_id === "string" && UUID_PATTERN.test(event.session_id)) {
+        return event.session_id;
+      }
+    }
+  }
+  return undefined;
+}
+
+function extractClaudeFinalMessage(stdout: string): string | undefined {
+  const event = extractClaudeResultEvent(stdout);
+  if (!event || event.is_error === true) return undefined;
+  return typeof event.result === "string" ? event.result : undefined;
+}
+
+function extractClaudeErrorReason(stdout: string): string | undefined {
+  const event = extractClaudeResultEvent(stdout);
+  if (!event || event.is_error !== true) return undefined;
+  if (typeof event.result === "string" && event.result.trim()) return event.result.trim();
+  if (typeof event.api_error === "string" && event.api_error.trim()) return event.api_error.trim();
+  return "Claude Code returned an error result.";
+}
+
+function extractClaudeUsage(stdout: string): HarnessUsage | undefined {
+  const event = extractClaudeResultEvent(stdout);
+  if (!event || !isRecord(event.usage)) return undefined;
+  const baseInput = event.usage.input_tokens;
+  const output = event.usage.output_tokens;
+  if (!isTokenCount(baseInput) || !isTokenCount(output)) return undefined;
+  const cacheRead = isTokenCount(event.usage.cache_read_input_tokens) ? event.usage.cache_read_input_tokens : 0;
+  const cacheCreate = isTokenCount(event.usage.cache_creation_input_tokens) ? event.usage.cache_creation_input_tokens : 0;
+  const inputTokens = baseInput + cacheRead + cacheCreate;
+  if (!isTokenCount(inputTokens) || !isTokenCount(inputTokens + output)) return undefined;
+  return {
+    tokensUsed: inputTokens + output,
+    inputTokens,
+    cachedInputTokens: cacheRead,
+    outputTokens: output,
+  };
+}
+
+const OPENCODE_SESSION_PATTERN = /^ses_[A-Za-z0-9_-]+$/;
+
+function extractOpenCodeSessionId(stdout: string): string | undefined {
+  for (const line of stdout.split(/\r?\n/)) {
+    const event = parseJsonObject(line);
+    if (typeof event?.sessionID === "string" && OPENCODE_SESSION_PATTERN.test(event.sessionID)) {
+      return event.sessionID;
+    }
+  }
+  return undefined;
+}
+
+function extractOpenCodeFinalMessage(stdout: string): string | undefined {
+  const parts: string[] = [];
+  let sawEvent = false;
+  for (const line of stdout.split(/\r?\n/)) {
+    const event = parseJsonObject(line);
+    if (!event || typeof event.type !== "string") continue;
+    if (event.type === "step_start" || event.type === "text" || event.type === "step_finish") {
+      sawEvent = true;
+    }
+    if (event.type === "text" && isRecord(event.part) && typeof event.part.text === "string") {
+      parts.push(event.part.text);
+    }
+  }
+  if (!sawEvent) return undefined;
+  return parts.join("");
+}
+
+function extractOpenCodeUsage(stdout: string): HarnessUsage | undefined {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let cachedInputTokens = 0;
+  let totalTokens = 0;
+  let found = false;
+  for (const line of stdout.split(/\r?\n/)) {
+    const event = parseJsonObject(line);
+    if (event?.type !== "step_finish" || !isRecord(event.part) || !isRecord(event.part.tokens)) continue;
+    const tokens = event.part.tokens;
+    const input = tokens.input;
+    const output = tokens.output;
+    if (!isTokenCount(input) || !isTokenCount(output)) continue;
+    const readCache = isRecord(tokens.cache) && isTokenCount(tokens.cache.read) ? tokens.cache.read : 0;
+    const total = isTokenCount(tokens.total) ? tokens.total : input + output;
+    found = true;
+    inputTokens += input;
+    outputTokens += output;
+    cachedInputTokens += readCache;
+    totalTokens += total;
+  }
+  if (!found || !isTokenCount(inputTokens) || !isTokenCount(outputTokens) || !isTokenCount(totalTokens)) {
+    return undefined;
+  }
+  return {
+    tokensUsed: totalTokens,
+    inputTokens,
+    ...(cachedInputTokens <= inputTokens ? { cachedInputTokens } : {}),
+    outputTokens,
+  };
+}
+
+function extractAntigravitySessionId(stdout: string): string | undefined {
+  for (const line of stdout.split(/\r?\n/)) {
+    const event = parseJsonObject(line);
+    if (!event) continue;
+    const direct = event.conversation_id;
+    if (typeof direct === "string" && UUID_PATTERN.test(direct)) return direct;
+    if (event.event === "result" && isRecord(event.result) && typeof event.result.conversation_id === "string" && UUID_PATTERN.test(event.result.conversation_id)) {
+      return event.result.conversation_id;
+    }
+  }
+  return undefined;
+}
+
+function extractAntigravityResultPayload(stdout: string): Record<string, unknown> | undefined {
+  for (const line of stdout.trim().split(/\r?\n/).reverse()) {
+    const event = parseJsonObject(line);
+    if (!event) continue;
+    if (event.event === "result" && isRecord(event.result)) return event.result;
+    if (typeof event.conversation_id === "string" && typeof event.status === "string" && typeof event.response === "string") {
+      return event;
+    }
+  }
+  return undefined;
+}
+
+function extractAntigravityFinalMessage(stdout: string): string | undefined {
+  const result = extractAntigravityResultPayload(stdout);
+  if (!result || result.status !== "SUCCESS") return undefined;
+  return typeof result.response === "string" ? result.response : undefined;
+}
+
+function extractAntigravityUsage(stdout: string): HarnessUsage | undefined {
+  const result = extractAntigravityResultPayload(stdout);
+  if (!result || !isRecord(result.usage)) return undefined;
+  const input = result.usage.input_tokens;
+  const output = result.usage.output_tokens;
+  if (!isTokenCount(input) || !isTokenCount(output)) return undefined;
+  const cached = isTokenCount(result.usage.cache_read_tokens) ? result.usage.cache_read_tokens : undefined;
+  const total = isTokenCount(result.usage.total_tokens) ? result.usage.total_tokens : input + output;
+  if (!isTokenCount(total)) return undefined;
+  return {
+    tokensUsed: total,
+    inputTokens: input,
+    ...(cached !== undefined && cached <= input ? { cachedInputTokens: cached } : {}),
+    outputTokens: output,
+  };
+}
+
+export function sessionContinuationHarnessIds(): string[] {
+  return harnessAdapters.filter((adapter) => adapter.supportsSessionContinuation).map((adapter) => adapter.id);
+}
+
+/** Drop npm/npx local `node_modules/.bin` and relative PATH entries so project
+ * files cannot impersonate installed agent CLIs during discovery. */
+export function sanitizedDiscoveryPath(envPath = process.env.PATH ?? ""): string {
+  return envPath
+    .split(delimiter)
+    .map((entry) => entry.trim())
+    .filter((entry) =>
+      entry.length > 0 &&
+      isAbsolute(entry) &&
+      !/(?:^|[\\/])node_modules[\\/]\.bin(?:[\\/]|$)/i.test(entry)
+    )
+    .join(delimiter);
+}
+
 export function findHarnessAdapter(id: string): HarnessAdapter | undefined {
   return harnessAdapters.find((adapter) => adapter.id === id);
 }
@@ -666,10 +925,11 @@ export function findHarnessAdapter(id: string): HarnessAdapter | undefined {
 async function discoverHarness(
   adapter: HarnessAdapter,
 ): Promise<HarnessDiscovery> {
-  const commandPath = adapter.commandCandidates
-    .map((candidate) => Bun.which(candidate))
-    .find((match): match is string => Boolean(match))
-    // GUI/MCP launches may omit native install roots; keep every existing PATH candidate first.
+  const safePath = sanitizedDiscoveryPath();
+  const commandPath = (safePath ? adapter.commandCandidates
+    .map((candidate) => Bun.which(candidate, { PATH: safePath }))
+    .find((match): match is string => Boolean(match)) : undefined)
+    // GUI/MCP launches may omit native install roots; keep every existing safe PATH candidate first.
     ?? (process.platform === "darwin" ? adapter.commandCandidates
       .map((candidate) => Bun.which(candidate, {
         PATH: ["/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".local", "bin")].join(":"),

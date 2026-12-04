@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   symlinkSync,
   readFileSync,
@@ -311,6 +312,105 @@ describe("TaskManager", () => {
       expect(readFileSync(outsideFile, "utf8")).toBe("unchanged");
     } finally {
       rmSync(parentCwd, { recursive: true, force: true });
+    }
+  });
+
+  it("isolates Git repositories using tracked and unignored files while safely rebasing in-tree symlinks", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ennodia-git-isolate-"));
+    const outside = mkdtempSync(join(tmpdir(), "ennodia-git-outside-"));
+    const manager = new TaskManager();
+    let observedCwd: string | undefined;
+    try {
+      Bun.spawnSync(["git", "-C", repo, "init", "-q"]);
+      writeFileSync(join(repo, ".gitignore"), "ignored/\n*.secret\n");
+      writeFileSync(join(repo, "tracked.txt"), "tracked");
+      writeFileSync(join(repo, "untracked.txt"), "untracked");
+      writeFileSync(join(repo, "secret.secret"), "do-not-copy");
+      mkdirSync(join(repo, "ignored", "venv"), { recursive: true });
+      writeFileSync(join(outside, "external.bin"), "outside");
+      // Ignored escaping symlink must not block isolation or be copied.
+      symlinkSync(join(outside, "external.bin"), join(repo, "ignored", "venv", "python3"));
+      // Safe in-tree relative symlink (even traversing via ../<basename>/...) must be rebased inside target.
+      mkdirSync(join(repo, "sub"), { recursive: true });
+      symlinkSync("../tracked.txt", join(repo, "sub", "link.txt"));
+      Bun.spawnSync(["git", "-C", repo, "add", ".gitignore", "tracked.txt", "sub/link.txt"]);
+
+      const inspectAdapter: HarnessAdapter = {
+        ...writeMarkerAdapter,
+        buildCommand: (commandPath, input) => {
+          observedCwd = input.cwd;
+          return {
+            command: process.execPath,
+            cwd: input.cwd,
+            args: [
+              "-e",
+              `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+               const cwd = process.cwd();
+               writeFileSync(cwd + "/sub/link.txt", "edited-in-copy");
+               console.log(JSON.stringify({
+                 tracked: readFileSync(cwd + "/tracked.txt", "utf8"),
+                 untracked: readFileSync(cwd + "/untracked.txt", "utf8"),
+                 hasSecret: existsSync(cwd + "/secret.secret"),
+                 hasIgnored: existsSync(cwd + "/ignored"),
+                 hasGit: existsSync(cwd + "/.git"),
+               }));`,
+            ],
+          };
+        },
+      };
+      const { task } = manager.start(inspectAdapter, echoDiscovery, {
+        prompt: "git isolate",
+        cwd: repo,
+        isolateCwd: true,
+        timeoutMs: 5_000,
+      });
+      const result = await waitForTask(manager, task.id);
+      expect(result.status).toBe("succeeded");
+      const report = JSON.parse(result.stdout.trim());
+      expect(report).toEqual({
+        tracked: "edited-in-copy",
+        untracked: "untracked",
+        hasSecret: false,
+        hasIgnored: false,
+        hasGit: false,
+      });
+      // Original tracked file in source repo must remain untouched.
+      expect(readFileSync(join(repo, "tracked.txt"), "utf8")).toBe("tracked");
+      expect(existsSync(observedCwd!)).toBe(false);
+    } finally {
+      await manager.shutdown();
+      rmSync(repo, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores a planted node_modules/.bin/git during isolateCwd", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ennodia-git-path-"));
+    const plantedBin = join(repo, "node_modules", ".bin");
+    const marker = join(repo, "planted-git-ran");
+    const originalPath = process.env.PATH;
+    const manager = new TaskManager();
+    try {
+      mkdirSync(plantedBin, { recursive: true });
+      const fakeGit = join(plantedBin, "git");
+      writeFileSync(fakeGit, `#!/bin/sh\ntouch '${marker}'\nexit 0\n`);
+      Bun.spawnSync(["chmod", "700", fakeGit]);
+      writeFileSync(join(repo, "file.txt"), "safe");
+      process.env.PATH = `${plantedBin}:${originalPath ?? ""}`;
+      const { task } = manager.start(writeMarkerAdapter, echoDiscovery, {
+        prompt: "safe git",
+        cwd: repo,
+        isolateCwd: true,
+        timeoutMs: 5_000,
+      });
+      const result = await waitForTask(manager, task.id);
+      expect(result.status).toBe("succeeded");
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      if (originalPath === undefined) delete process.env.PATH;
+      else process.env.PATH = originalPath;
+      await manager.shutdown();
+      rmSync(repo, { recursive: true, force: true });
     }
   });
 

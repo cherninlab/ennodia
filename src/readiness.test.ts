@@ -471,4 +471,64 @@ describe("harness readiness", () => {
       expect(second.preflight?.checks[0]?.readiness.state).toBe("ready");
     } finally { await core.shutdown(); rmSync(dir, { recursive: true, force: true }); }
   });
+
+  it("keeps automatic upgrades opt-in by default and recognizes Claude JSON capacity and billing errors", () => {
+    const previous = process.env.ENNODIA_AUTO_UPDATE;
+    delete process.env.ENNODIA_AUTO_UPDATE;
+    try {
+      expect(new HarnessReadinessManager().autoUpgrade).toBe(false);
+    } finally {
+      if (previous !== undefined) process.env.ENNODIA_AUTO_UPDATE = previous;
+    }
+    expect(nativeReadinessFailure(JSON.stringify({
+      type: "result",
+      is_error: true,
+      api_error_status: 429,
+      api_error_type: "rate_limit_error",
+      api_error: "usage_limit_reached",
+      result: "You've hit your 5-hour limit",
+    }), "")).toBe("quota-exhausted");
+    expect(nativeReadinessFailure(JSON.stringify({
+      type: "result",
+      is_error: true,
+      result: "Claude Code can't use your Claude subscription, usually because a payment is past due",
+    }), "")).toBe("quota-exhausted");
+  });
+
+  it("scopes budget.maxChildTasks to workers even when Compare is enabled", async () => {
+    const compareFixtureAdapter: HarnessAdapter = {
+      ...adapter,
+      buildCommand: (_path, input) => ({
+        command: process.execPath,
+        cwd: input.cwd,
+        args: [
+          "-e",
+          `const p = process.argv[1];
+           if (p.includes("ENNODIA_COMPARE_JUDGE")) console.log(JSON.stringify({consensus:["agree"],contradictions:[],partial_coverage:[],unique_insights:[],blind_spots:[],risks:[],confidence:"high"}));
+           else if (p.includes("ENNODIA_COMPARE_ADVISOR")) console.log(JSON.stringify({answer:"Combined answer.",basis:"judge-analysis",confidence:"high",openQuestions:[]}));
+           else console.log("worker output");`,
+          input.prompt,
+        ],
+      }),
+    };
+    const core = new EnnodiaCore({
+      discoverHarnesses: async () => [
+        { ...harness, id: "codex", commandPath: "/fake/codex" },
+        { ...harness, id: "claude-code", name: "Fixture Claude", commandPath: "/fake/claude" },
+      ],
+      findHarnessAdapter: (id) => ({ ...compareFixtureAdapter, id }),
+      readinessOptions: { autoUpgrade: false, runCommand: async () => ok('{"loggedIn":true}') },
+    });
+    try {
+      const started = await core.startRun({
+        prompt: "Review this architecture.",
+        mode: "parallel",
+        compare: true,
+        budget: { maxChildTasks: 2 },
+      });
+      const result = await core.waitForRun(started.id, 5_000);
+      expect(result?.status).toBe("succeeded");
+      expect(result?.finalAnswer).toContain("Combined answer.");
+    } finally { await core.shutdown(); }
+  });
 });

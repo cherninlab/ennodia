@@ -33,15 +33,19 @@ export {
 } from "./core";
 export {
   DEFAULT_HISTORY_MAX_RUNS,
+  DEFAULT_HISTORY_SUMMARY_ANSWER_CHARS,
   defaultHistoryDir,
   FileHistorySink,
   HISTORY_DIR_ENV_VAR,
   HISTORY_ENV_VAR,
   noopHistorySink,
+  summarizeHistorySnapshot,
   type FileHistorySinkOptions,
   type HistorySink,
   type RunHistoryListOptions,
   type RunHistorySnapshot,
+  type RunHistorySummary,
+  type RunHistoryTaskSummary,
 } from "./history";
 export {
   assertBudgetWithinLimits,
@@ -105,6 +109,8 @@ export {
   findHarnessAdapter,
   harnessAdapters,
   REASONING_EFFORTS,
+  sanitizedDiscoveryPath,
+  sessionContinuationHarnessIds,
   type CommandSpec,
   type DiscoverHarnessesOptions,
   type HarnessAdapter,
@@ -161,6 +167,7 @@ export {
 } from "./compare";
 export {
   TaskManager,
+  type PersistedSessionRecord,
   type StartTaskResult,
   type TaskEvent,
   type TaskManagerOptions,
@@ -173,6 +180,7 @@ export {
 } from "./tasks";
 export {
   diagnoseTasks,
+  hasClaudeQuotaError,
   type TaskDiagnosis,
   type TaskOutputPreview,
 } from "./diagnosis";

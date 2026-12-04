@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { assertHarnessSettingsSupported, harnessAdapters, hasMultimodalInput, openCodeQuotaError, withInputGuidance } from "./harnesses";
+import { delimiter } from "node:path";
+import { assertHarnessSettingsSupported, DEFAULT_TASK_TIMEOUT_MS, harnessAdapters, hasMultimodalInput, openCodeQuotaError, sanitizedDiscoveryPath, withInputGuidance } from "./harnesses";
 import { allPriorityHarnessIds } from "./priority";
 
 describe("harness adapters", () => {
@@ -364,5 +365,99 @@ describe("harness adapters", () => {
       .toThrow("does not support explicit reasoningEffort. Omit this setting for this harness.");
     const codex = harnessAdapters.find((adapter) => adapter.id === "codex")!;
     expect(() => assertHarnessSettingsSupported(codex, { nativeSubagents: "disabled", nativeSandbox: "read-only", reasoningEffort: "high" })).not.toThrow();
+  });
+
+  it("defaults per-task timeout to 10 minutes", () => {
+    expect(DEFAULT_TASK_TIMEOUT_MS).toBe(10 * 60 * 1000);
+  });
+
+  it("strips node_modules/.bin and relative entries from discovery PATH", () => {
+    const raw = [
+      "/tmp/project/node_modules/.bin",
+      "/tmp/node_modules/.bin",
+      ".",
+      "./bin",
+      "",
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+    ].join(delimiter);
+    expect(sanitizedDiscoveryPath(raw)).toBe(["/opt/homebrew/bin", "/usr/local/bin"].join(delimiter));
+  });
+
+  it("runs Claude Code with JSON output and supports stream-json continuation", () => {
+    const claude = harnessAdapters.find((a) => a.id === "claude-code")!;
+    expect(claude.supportsSessionContinuation).toBe(true);
+    const ephemeral = claude.buildCommand!("/bin/claude", { prompt: "review", model: "opus" });
+    expect(ephemeral.args).toEqual(["-p", "--output-format", "json", "--no-session-persistence", "--model", "opus", "--", "review"]);
+
+    const persistent = claude.buildCommand!("/bin/claude", { prompt: "review", persistSession: true });
+    expect(persistent.args).toEqual(["-p", "--output-format", "stream-json", "--verbose", "--", "review"]);
+
+    const id = "9a2b613c-e57c-4d70-89da-03ca9df557d7";
+    const resumed = claude.buildCommand!("/bin/claude", { prompt: "follow up", persistSession: true, nativeSessionId: id });
+    expect(resumed.args).toEqual(["-p", "--output-format", "stream-json", "--verbose", "--resume", id, "--", "follow up"]);
+
+    const okStream = [
+      JSON.stringify({ type: "system", subtype: "init", session_id: id }),
+      JSON.stringify({
+        type: "result",
+        is_error: false,
+        session_id: id,
+        result: "Clean answer",
+        usage: { input_tokens: 100, cache_read_input_tokens: 40, cache_creation_input_tokens: 10, output_tokens: 25 },
+      }),
+    ].join("\n");
+    expect(claude.extractSessionId!(okStream)).toBe(id);
+    expect(claude.extractFinalMessage!(okStream)).toBe("Clean answer");
+    expect(claude.readinessAnswer!(okStream)).toBe("Clean answer");
+    expect(claude.extractUsage!(okStream, "")).toEqual({
+      tokensUsed: 175,
+      inputTokens: 150,
+      cachedInputTokens: 40,
+      outputTokens: 25,
+    });
+    expect(claude.failureReason!(okStream, "")).toBeUndefined();
+
+    const errJson = JSON.stringify({
+      type: "result",
+      is_error: true,
+      api_error: "usage_limit_reached",
+      result: "You've hit your 5-hour limit",
+    });
+    expect(claude.extractFinalMessage!(errJson)).toBeUndefined();
+    expect(claude.failureReason!(errJson, "")).toBe("You've hit your 5-hour limit");
+  });
+
+  it("supports session continuation and structured extraction for Antigravity, OpenCode, and Kilo", () => {
+    const agy = harnessAdapters.find((a) => a.id === "antigravity")!;
+    const cid = "46527758-b7b2-4bf8-b027-171417d0719e";
+    expect(agy.supportsSessionContinuation).toBe(true);
+    expect(agy.buildCommand!("/bin/agy", { prompt: "hi", persistSession: true, nativeSessionId: cid, timeoutMs: 30_000 }).args)
+      .toContain("--conversation");
+    const agyStream = [
+      JSON.stringify({ event: "init", conversation_id: cid }),
+      JSON.stringify({ event: "result", result: { conversation_id: cid, status: "SUCCESS", response: "MANGO-7429\n", usage: { input_tokens: 120, output_tokens: 10, cache_read_tokens: 80, total_tokens: 130 } } }),
+    ].join("\n");
+    expect(agy.extractSessionId!(agyStream)).toBe(cid);
+    expect(agy.extractFinalMessage!(agyStream)).toBe("MANGO-7429\n");
+    expect(agy.extractUsage!(agyStream, "")).toEqual({ tokensUsed: 130, inputTokens: 120, cachedInputTokens: 80, outputTokens: 10 });
+
+    for (const id of ["opencode", "kilo"]) {
+      const adapter = harnessAdapters.find((a) => a.id === id)!;
+      expect(adapter.supportsSessionContinuation).toBe(true);
+      const resumed = adapter.buildCommand!(`/bin/${id}`, { prompt: "next", persistSession: true, nativeSessionId: "ses_abc123" });
+      expect(resumed.args).toContain("--format");
+      expect(resumed.args).toContain("json");
+      expect(resumed.args).toContain("-s");
+      expect(resumed.args).toContain("ses_abc123");
+      const stream = [
+        JSON.stringify({ type: "step_start", sessionID: "ses_abc123" }),
+        JSON.stringify({ type: "text", sessionID: "ses_abc123", part: { type: "text", text: "Final reply" } }),
+        JSON.stringify({ type: "step_finish", sessionID: "ses_abc123", part: { tokens: { total: 200, input: 150, output: 50, cache: { read: 30, write: 0 } } } }),
+      ].join("\n");
+      expect(adapter.extractSessionId!(stream)).toBe("ses_abc123");
+      expect(adapter.extractFinalMessage!(stream)).toBe("Final reply");
+      expect(adapter.extractUsage!(stream, "")).toEqual({ tokensUsed: 200, inputTokens: 150, cachedInputTokens: 30, outputTokens: 50 });
+    }
   });
 });

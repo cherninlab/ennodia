@@ -51,7 +51,7 @@ export function inspectInstallation(options: InstallationOptions = {}): Installa
   const temporaryDirectory = canonical(options.temporaryDirectory ?? tmpdir());
   const historySetting = options.history ?? { enabled: env.ENNODIA_HISTORY !== "0", directory: env.ENNODIA_HISTORY_DIR ?? join(home, ".ennodia", "history") };
   const history = { ...historySetting, directory: historySetting.directory ? resolve(historySetting.directory) : undefined };
-  const updates = { enabled: options.autoUpgrade ?? env.ENNODIA_AUTO_UPDATE !== "false", directory: resolve(options.upgradeStateDirectory ?? join(env.XDG_STATE_HOME ?? join(home, ".local", "state"), "ennodia", "harnesses")) };
+  const updates = { enabled: options.autoUpgrade ?? env.ENNODIA_AUTO_UPDATE === "true", directory: resolve(options.upgradeStateDirectory ?? join(env.XDG_STATE_HOME ?? join(home, ".local", "state"), "ennodia", "harnesses")) };
   const checks: InstallationCheck[] = [];
   const add = (id: string, status: InstallationCheck["status"], message: string) => checks.push({ id, status, message });
   add("runtime", bunVersion && atLeast(bunVersion, MIN_BUN_VERSION) ? "pass" : "fail", compiled && bunVersion ? `Embedded runtime ${bunVersion}. No separate runtime installation is needed.` : bunVersion ? `Bun ${bunVersion}; requires >=${MIN_BUN_VERSION}.` : `Bun >=${MIN_BUN_VERSION} is required.`);
@@ -95,7 +95,6 @@ export function inspectInstallation(options: InstallationOptions = {}): Installa
 
   const limitations = checks.filter(c => c.status !== "pass").map(c => c.message);
   if (scope === "cache") limitations.push("This code runs from a package cache. Cache cleanup or a future unpinned launch can change the loaded version; restart after changing the install.");
-  if (!updates.enabled) limitations.push("Automatic harness upgrades are disabled.");
   if (!history.enabled) limitations.push("Run history is disabled; receipts will not persist through restart.");
   const launcherPath = env.ENNODIA_LAUNCHER_PATH;
   // Ignore stale inherited launcher metadata (e.g. when a worker starts another installation).

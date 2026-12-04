@@ -2,6 +2,7 @@ import { preparePragmaticRun, type PragmaticOptions } from "./pragmatic";
 import { inspectInstallation, type InstallationReport } from "./installation";
 import { HarnessReadinessManager, HarnessReadinessError, harnessAttention, readinessBlocked, type HarnessReadinessOptions, type HarnessCheckInput, type HarnessAttention, type PreflightReport } from "./readiness";
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 import {
   MAX_ADVISOR_SKILL_DESCRIPTION_CHARS,
   type AdvisorExecutionPlan,
@@ -428,7 +429,6 @@ export class EnnodiaCore {
       report.checks.push({ harnessId: h.id, harnessName: h.name, readiness });
       h.readiness = readiness;
     }
-    if (budget?.maxChildTasks !== undefined && routes.length > budget.maxChildTasks) throw new Error("Budget limit exceeded: selected routes exceed maxChildTasks.");
     return report;
   }
 
@@ -870,7 +870,7 @@ export class EnnodiaCore {
 
   async startRun(input: RunStartWithSkillIdsInput): Promise<RunView> {
     if (input.continueTaskId) {
-      const previous = this.taskManager.get(input.continueTaskId, { includeOutput: false, includeEvents: false });
+      const previous = this.taskManager.getContinuationSource(input.continueTaskId);
       if (previous) input = { ...input, cwd: input.cwd ?? previous.cwd, model: input.model ?? previous.model };
     }
     const { skillIds, ...runInput } = input;
@@ -1215,7 +1215,12 @@ export class EnnodiaCore {
     }
 
     const requestedIds = new Set(requestedSkills.map((skill) => skill.id));
-    const discovery = await discoverSkillsWithWarnings(cwd);
+    let discovery: SkillDiscovery;
+    try {
+      discovery = await discoverSkillsWithWarnings(cwd);
+    } catch {
+      return [];
+    }
 
     return discovery.skills
       .filter((skill) =>
@@ -1260,11 +1265,20 @@ export class EnnodiaCore {
 export function createDefaultEnnodiaCore(
   options: EnnodiaCoreOptions = {},
 ): EnnodiaCore {
+  const historySink = options.historySink ??
+    options.runManagerOptions?.historySink ??
+    createDefaultHistorySink();
+  const sessionStorePath = options.taskManagerOptions?.sessionStorePath ??
+    (historySink instanceof FileHistorySink
+      ? join(historySink.storageDirectory, "sessions.jsonl")
+      : undefined);
+
   return new EnnodiaCore({
     ...options,
-    historySink: options.historySink ??
-      options.runManagerOptions?.historySink ??
-      createDefaultHistorySink(),
+    historySink,
+    taskManagerOptions: sessionStorePath
+      ? { ...options.taskManagerOptions, sessionStorePath }
+      : options.taskManagerOptions,
   });
 }
 
