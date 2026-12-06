@@ -106,6 +106,12 @@ resolves to the `latest` dist-tag. Prerelease work between stable releases
 still publishes to `next`. Recommend `ennodia@next` in docs only while a fix
 exists solely on that channel.
 
+Every core and IO version is first published to `next`.
+The workflow then waits up to 30 minutes until npm serves both tarballs.
+A stable release moves `latest` only after that wait.
+An install of `latest` therefore never resolves to a version that npm cannot deliver yet.
+As a result, `next` points at the newest release, stable or prerelease.
+
 **Release checklist.**
 
 1. Update the root `package.json` version, then run `bun run version:sync` and `bun install --ignore-scripts`.
@@ -122,6 +128,14 @@ exists solely on that channel.
    to npm and JSR, then `@cherninlab/ennodia-io` to npm, the MCP Registry
    listing, and the GitHub release asset. Re-running a release is safe when a
    prior attempt published one of these immutable versions.
+
+**Slow npm visibility.** npm can accept a publish and serve the tarball minutes later.
+The workflow waits up to 30 minutes for the native packages, and again for core and IO.
+A wait that runs out fails the job and names the missing packages.
+
+Published versions are kept after such a failure.
+Check each missing tarball URL until it returns status 200.
+Then re-run the failed job with `gh run rerun <run-id> --failed`.
 
 **Package contents.** The core npm package must include these items:
 

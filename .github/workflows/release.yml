@@ -72,7 +72,7 @@ jobs:
   publish:
     name: Publish
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     needs: standalone
 
     steps:
@@ -192,6 +192,11 @@ jobs:
 
       # npm publish authenticates with OIDC or the configured token. npm whoami
       # cannot validate OIDC and would reject a valid trusted publisher.
+      #
+      # A new version goes to the next dist-tag first. npm can serve a tarball
+      # minutes after the publish call returns, and an install of latest must
+      # never resolve to a version that cannot be downloaded yet. The release
+      # dist-tag moves in "Point npm dist-tags at the release" below.
       - name: Publish core to npm
         if: steps.release_mode.outputs.dry_run != 'true'
         env:
@@ -201,10 +206,9 @@ jobs:
           package_version="$(node -p "require('./package.json').version")"
 
           if npm view "${package_name}@${package_version}" version >/dev/null 2>&1; then
-            echo "${package_name}@${package_version} already exists; ensuring the ${{ steps.release_mode.outputs.dist_tag }} dist-tag."
-            npm dist-tag add "${package_name}@${package_version}" "${{ steps.release_mode.outputs.dist_tag }}"
+            echo "${package_name}@${package_version} already exists; skipping publish."
           else
-            npm publish --provenance --tag "${{ steps.release_mode.outputs.dist_tag }}"
+            npm publish --provenance --tag next
           fi
 
       - name: Publish to JSR
@@ -221,10 +225,9 @@ jobs:
           package_version="$(node -p "require('./package.json').version")"
 
           if npm view "${package_name}@${package_version}" version >/dev/null 2>&1; then
-            echo "${package_name}@${package_version} already exists; ensuring the ${{ steps.release_mode.outputs.dist_tag }} dist-tag."
-            npm dist-tag add "${package_name}@${package_version}" "${{ steps.release_mode.outputs.dist_tag }}"
+            echo "${package_name}@${package_version} already exists; skipping publish."
           else
-            npm publish --provenance --tag "${{ steps.release_mode.outputs.dist_tag }}"
+            npm publish --provenance --tag next
           fi
 
       - name: Wait for public npm packages
@@ -233,18 +236,19 @@ jobs:
           package_version="$(node -p "require('./package.json').version")"
           # A successful publish can precede visibility on npm's public reads.
           # Check metadata for the MCP Registry and tarballs for fresh installs.
-          for attempt in {1..36}; do
-            if npm view "ennodia@${package_version}" version --prefer-online >/dev/null 2>&1 &&
-               npm view "@cherninlab/ennodia-io@${package_version}" version --prefer-online >/dev/null 2>&1 &&
-               curl --fail --silent --head "https://registry.npmjs.org/ennodia/-/ennodia-${package_version}.tgz" >/dev/null &&
-               curl --fail --silent --head "https://registry.npmjs.org/@cherninlab/ennodia-io/-/ennodia-io-${package_version}.tgz" >/dev/null; then
-              exit 0
-            fi
-            echo "Waiting for npm to expose both ${package_version} packages (${attempt}/36)."
-            sleep 10
+          bun run npm:wait "ennodia@${package_version}" "@cherninlab/ennodia-io@${package_version}"
+
+      - name: Point npm dist-tags at the release
+        if: steps.release_mode.outputs.dry_run != 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          package_version="$(node -p "require('./package.json').version")"
+          # Both tarballs are downloadable now. Core moves first: the IO
+          # package depends on this exact core version.
+          for package_name in ennodia @cherninlab/ennodia-io; do
+            npm dist-tag add "${package_name}@${package_version}" "${{ steps.release_mode.outputs.dist_tag }}"
           done
-          echo "npm did not expose both packages within six minutes. Retry the release after they are public."
-          exit 1
 
       - name: Install MCP publisher
         if: steps.release_mode.outputs.dry_run != 'true'
