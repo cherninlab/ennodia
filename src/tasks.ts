@@ -10,7 +10,7 @@ import type {
   HarnessRunInput,
   HarnessUsage,
 } from "./harnesses";
-import { assertHarnessSettingsSupported, DEFAULT_TASK_TIMEOUT_MS, inputGuidanceNotes, sanitizedDiscoveryPath, sessionContinuationHarnessIds, withInputGuidance } from "./harnesses";
+import { assertHarnessSettingsSupported, childEnvironment, DEFAULT_TASK_TIMEOUT_MS, inputGuidanceNotes, sanitizedDiscoveryPath, sessionContinuationHarnessIds, withInputGuidance } from "./harnesses";
 import { preview, tailItems } from "./internal";
 import { signalOwnedProcess } from "./process";
 import { HarnessReadinessError, readinessBlocked } from "./readiness";
@@ -395,6 +395,8 @@ ${noticeLines.join("\n")}
     try {
       commandSpec = adapter.buildCommand(discovery.commandPath, {
         ...input,
+        // Adapters that set a native limit must see the limit Ennodia enforces.
+        timeoutMs,
         cwd: resolvedInputCwd,
         prompt: augmentedPrompt,
         systemNotice,
@@ -410,7 +412,7 @@ ${noticeLines.join("\n")}
       spawnInput = {
         cmd: [commandSpec.command, ...commandSpec.args],
         cwd,
-        env: { ...process.env, ...commandSpec.env },
+        env: childEnvironment(commandSpec.env),
         stdin: commandSpec.stdin === undefined ? "ignore" : "pipe",
         stdout: "pipe",
         stderr: "pipe",
@@ -1311,6 +1313,7 @@ function listGitWorkTreeFiles(sourceReal: string): string[] | undefined {
   let probe;
   try {
     probe = Bun.spawnSync([gitPath, "-C", sourceReal, "rev-parse", "--is-inside-work-tree"], {
+      env: childEnvironment(),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -1324,7 +1327,7 @@ function listGitWorkTreeFiles(sourceReal: string): string[] | undefined {
 
   const listed = Bun.spawnSync(
     [gitPath, "-C", sourceReal, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { stdout: "pipe", stderr: "pipe" },
+    { env: childEnvironment(), stdout: "pipe", stderr: "pipe" },
   );
   if (listed.exitCode !== 0) {
     const detail = listed.stderr.toString().trim() || `exit code ${listed.exitCode}`;

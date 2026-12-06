@@ -341,6 +341,25 @@ describe("harness readiness", () => {
     expect(nativeReadinessFailure('{"type":"item.completed","item":{"text":"This API key has expired."}}', "")).toBeUndefined();
     expect(nativeReadinessFailure("The example error is: Add credits to continue", "")).toBeUndefined();
   });
+  it("ignores non-text error payloads in native events instead of throwing", () => {
+    expect(nativeReadinessFailure('{"type":"turn.failed","error":{"message":503}}', "")).toBeUndefined();
+    expect(nativeReadinessFailure('{"type":"error","message":{"code":401}}', "")).toBeUndefined();
+    expect(nativeReadinessFailure("", '{"type":"error","message":null,"error":{"message":"Not logged in"}}')).toBe("login-required");
+  });
+  it("runs sign-in checks and updaters without the local bin directories that npm puts on PATH", async () => {
+    const original = process.env.PATH;
+    process.env.PATH = `/work/project/node_modules/.bin:relative/bin:${original ?? "/usr/bin:/bin"}`;
+    try {
+      const result = await runMaintenanceCommand({ command: "/bin/sh", args: ["-c", 'printf "%s" "$PATH"'] }, 5_000);
+      const entries = result.stdout.split(":");
+      expect(result.exitCode).toBe(0);
+      expect(entries.some(entry => entry.includes("node_modules/.bin"))).toBe(false);
+      expect(entries).not.toContain("relative/bin");
+      expect(entries).toContain("/usr/bin");
+    } finally {
+      if (original === undefined) delete process.env.PATH; else process.env.PATH = original;
+    }
+  });
   it("keeps an authorized working route usable when unrelated credentials have expired", async () => {
     const broken = { ...adapter, id: "opencode", name: "Fixture OpenCode" };
     const core = new EnnodiaCore({

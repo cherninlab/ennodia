@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.2",
   "name": "ennodia",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Connects the AI agents you use: your agent hands a task to another and gets the answer back",
   "author": {
     "name": "Cherninlab"
@@ -475,7 +475,7 @@
     "tools": {
       "type": "string",
       "title": "Tool set",
-      "description": "core loads seven tools for handing work to agents and checking readiness. all loads every Ennodia tool.",
+      "description": "core loads eight tools for handing work to agents and checking readiness. all loads every Ennodia tool.",
       "default": "core",
       "required": false
     }

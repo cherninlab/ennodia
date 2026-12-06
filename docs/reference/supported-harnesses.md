@@ -53,6 +53,11 @@ Automatic routing excludes blocked routes and reports missing coverage.
 
 Normal runs check native status without making a separate model request.
 
+Ennodia starts each agent with the environment of its own server process.
+It first removes relative entries and `node_modules/.bin` directories from `PATH`.
+The same rule applies to version checks, sign-in checks, and updaters.
+A project file therefore cannot run in place of `git` or another tool that an agent calls by name.
+
 ## Media inputs
 
 Ennodia sends a text prompt through the selected CLI. Include local file paths and requested ranges in that prompt.
@@ -95,6 +100,8 @@ Ennodia restarts those starts automatically. A task that still fails reports the
 
 An explicit `jetski: no output produced` error is treated as a failed task even if the command exits with code zero.
 Check the requested tool access in normal Antigravity settings. A denied read does not measure the model or skill's quality.
+
+Ennodia passes the task limit to `agy` as `--print-timeout`. This includes the default limit.
 
 Ennodia uses `agy --print` with a text prompt containing local paths.
 Antigravity's documented stream input accepts text blocks only. It rejects media blocks.

@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { CommandSpec, HarnessAdapter, HarnessDiscovery, HarnessRunInput } from "./harnesses";
-import { openCodeQuotaError } from "./harnesses";
+import { childEnvironment, openCodeQuotaError, sanitizedDiscoveryPath } from "./harnesses";
 import { signalOwnedProcess } from "./process";
 
 export type ReadinessState = "unverified" | "ready" | "login-required" | "credentials-expired" | "setup-required" | "model-unavailable" | "quota-exhausted" | "unreachable" | "updating";
@@ -41,6 +41,8 @@ export class HarnessReadinessError extends Error {
   }
 }
 
+const textOf = (value: unknown): string => typeof value === "string" ? value : "";
+
 /** Recognize native failure envelopes, never quoted prose inside an answer. */
 export function nativeReadinessFailure(stdout: string, stderr: string, allowPlainStdout = false): ReadinessState | undefined {
   if (openCodeQuotaError(stderr)) return "quota-exhausted";
@@ -50,8 +52,9 @@ export function nativeReadinessFailure(stdout: string, stderr: string, allowPlai
     let message = line.trim();
     try {
       const event = JSON.parse(line);
-      if (event.type === "error") message = typeof event.message === "string" ? event.message : event.error?.message ?? "";
-      else if (event.type === "turn.failed") message = event.error?.message ?? "";
+      // A native event can carry a non-text payload, such as a status code.
+      if (event.type === "error") message = textOf(event.message) || textOf(event.error?.message);
+      else if (event.type === "turn.failed") message = textOf(event.error?.message);
       else if (event.type === "result" && event.is_error === true) {
         if (event.api_error === "usage_limit_reached" || event.api_error_type === "rate_limit_error" || event.api_error_status === 429) {
           return "quota-exhausted";
@@ -91,14 +94,15 @@ export function harnessUpgradeCommand(h: HarnessDiscovery): string[] | undefined
   if (!h.commandPath) return undefined;
   let actual: string;
   try { actual = realpathSync(h.commandPath); } catch { return undefined; }
-  const brew = Bun.which("brew");
+  const safePath = sanitizedDiscoveryPath();
+  const brew = Bun.which("brew", { PATH: safePath });
   const cask = /\/Caskroom\/([^/]+)\//.exec(actual)?.[1];
   const formula = /\/Cellar\/([^/]+)\//.exec(actual)?.[1];
   const distribution = cask ?? formula;
   const distributions: Record<string, string[]> = { codex: ["codex"], "claude-code": ["claude-code", "claude-code@latest"], opencode: ["opencode"], kilo: ["kilo"], kiro: ["kiro-cli"], "hermes-agent": ["hermes", "hermes-agent"], antigravity: ["antigravity", "antigravity-cli"], cline: ["cline"] };
   if (distribution) return brew && distributions[h.id]?.includes(distribution) ? [brew, "upgrade", ...(cask ? ["--cask", "--greedy", "--no-quit"] : []), distribution] : undefined;
   if (h.id === "codex") {
-    const npm = Bun.which("npm");
+    const npm = Bun.which("npm", { PATH: safePath });
     return npm && /\/node_modules\/@openai\/codex\//.test(actual) ? [npm, "install", "-g", "@openai/codex@latest"] : undefined;
   }
   const args = recipe(h.id).update;
@@ -290,7 +294,7 @@ export class HarnessReadinessManager {
 
 export async function runMaintenanceCommand(spec: CommandSpec, timeoutMs: number, signal?: AbortSignal): Promise<CommandResult> {
   if (signal?.aborted) throw new Error("Harness maintenance was cancelled.");
-  const child = Bun.spawn([spec.command, ...spec.args], { cwd: spec.cwd, env: { ...process.env, ...spec.env }, stdin: spec.stdin ? "pipe" : "ignore", stdout: "pipe", stderr: "pipe", detached: process.platform !== "win32" });
+  const child = Bun.spawn([spec.command, ...spec.args], { cwd: spec.cwd, env: childEnvironment(spec.env), stdin: spec.stdin ? "pipe" : "ignore", stdout: "pipe", stderr: "pipe", detached: process.platform !== "win32" });
   if (spec.stdin && child.stdin) { child.stdin.write(spec.stdin); child.stdin.end(); }
   let timedOut = false;
   const readers = [child.stdout.getReader(), child.stderr.getReader()];

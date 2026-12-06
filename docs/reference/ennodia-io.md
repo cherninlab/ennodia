@@ -20,8 +20,10 @@ evidence into the final answer.
 
 ## Start IO
 
+Ennodia IO requires Bun `1.3.14` or newer.
+
 ```sh
-npx -y @cherninlab/ennodia-io
+bunx @cherninlab/ennodia-io
 ```
 
 From a checkout:
@@ -34,7 +36,7 @@ By default IO listens on `127.0.0.1:17273`. Non-loopback binding requires an API
 key:
 
 ```sh
-ENNODIA_IO_API_KEY="local-secret" npx -y @cherninlab/ennodia-io --host 0.0.0.0
+ENNODIA_IO_API_KEY="local-secret" bunx @cherninlab/ennodia-io --host 0.0.0.0
 ```
 
 Flags:
