@@ -17,32 +17,52 @@ state, Compare analysis, and final answers.
 
 When `isolateCwd` is enabled, Ennodia copies the requested working directory
 to an ephemeral operating-system temporary directory so concurrent workers do
-not overwrite one another. The copy excludes `.git` and `node_modules`, but it
-can include other ignored files and local secrets present in the working
-directory. Ennodia deletes this scratch copy after the task becomes terminal
-and retries cleanup during task pruning and graceful shutdown. The task's
-reported `cwd` remains an execution trace, not a persistent artifact path.
+not overwrite one another. Ennodia deletes this scratch copy after the task
+becomes terminal and retries cleanup during task pruning and graceful shutdown.
+The task's reported `cwd` remains an execution trace, not a persistent artifact path.
 
-After excluding `.git` and `node_modules` by name, isolation rejects any
-symbolic link in the remaining tree before spawning the task. This fail-closed
-rule prevents an isolated worker from following an absolute or parent-relative
-link back outside its scratch directory.
+In a Git checkout, the copy holds tracked files and untracked files that Git does not ignore.
+Files that Git ignores, such as a local `.env` file, stay out of the copy.
+A secret in a tracked or unignored file is copied.
+Outside a Git checkout, or when `git` is not found, Ennodia copies every file.
+That copy can include local secrets.
+
+Both rules skip `.git` and `node_modules`.
+The rule for directories outside Git also skips `.venv`, `venv`, and `__pycache__`.
+
+Isolation keeps a symbolic link that resolves inside the working directory.
+It refuses a link that resolves outside, or that does not resolve, before the task starts.
+This fail-closed rule prevents an isolated worker from following a link back
+outside its scratch directory.
 An abrupt process or machine termination can still leave operating-system
 temporary files behind.
 
 Terminal run history is stored under `~/.ennodia/history/runs.jsonl` by default.
 Each snapshot contains the terminal run view and bounded task views. The final
 answer is capped at 80,000 characters. Each task stream is capped at 20,000
-characters. Each snapshot keeps the 50 most recent events and Judge/Result
-Advisor output when Compare ran. It does not persist Plan Advisor requests,
-environment variables, provider credentials, or raw process environments.
+characters. Each snapshot keeps the 100 most recent run events and the 50
+most recent events of each task. It keeps Judge/Result Advisor output when
+Compare ran.
 
-History writes use an append-only hot path. Periodic compaction keeps the most
-recent 500 runs. An interrupted append can lose its current snapshot.
+A snapshot stores a 160-character preview of the prompt, not the full prompt.
+Stored commands show `<prompt>` in place of the prompt text.
+Captured worker output and events can still repeat parts of the prompt.
+History does not persist Plan Advisor requests, environment variables,
+provider credentials, or raw process environments.
+
+History writes use an append-only hot path. When the file holds more than
+1,000 snapshots, compaction keeps the most recent 500 runs.
+An interrupted append can lose its current snapshot.
 A concurrent append in the short compaction window can also be lost.
 
-Set `ENNODIA_HISTORY=0` to disable durable history. Set
-`ENNODIA_HISTORY_DIR=/path/to/dir` to move the history file.
+A run with `persistSession: true` adds a record to `sessions.jsonl` in the same directory.
+The record holds the task ID, harness ID, native session ID, working directory, and model.
+It also holds the reasoning effort and native subagent setting.
+A follow-up adds a short record that links the two task IDs.
+These records hold no prompt or output. The native session itself stays in the harness's own storage.
+
+Set `ENNODIA_HISTORY=0` to disable durable history and the session records. Set
+`ENNODIA_HISTORY_DIR=/path/to/dir` to move both files.
 
 ## What Ennodia does not know
 
@@ -57,6 +77,12 @@ surface exposes a reliable value.
 `ennodia_install_skills` can write bundled `SKILL.md` folders into project or
 user skill locations. It defaults to `dryRun: true`, and project-scope installs
 require an explicit `cwd`.
+
+Agent upgrades are opt-in. `ENNODIA_AUTO_UPDATE=true` and `ennodia_check_harnesses` with
+`upgrade: true` run an agent's own supported updater, which changes that installed agent.
+Ennodia records the time and result of each attempt under `~/.local/state/ennodia/harnesses`.
+It uses `$XDG_STATE_HOME/ennodia/harnesses` when that variable is set.
+See [Supported harnesses](/docs/reference/supported-harnesses/) for the update rules.
 
 ## Practical guidance
 

@@ -459,7 +459,7 @@ export function createEnnodiaServer(
           .boolean()
           .optional()
           .describe(
-            "Run each worker against an ephemeral isolated copy of cwd so parallel writes cannot clobber each other. Isolation fails before task spawn if the copied tree contains a symbolic link. The execution path is reported as the task cwd for traceability and deleted when the task becomes terminal.",
+            "Run each worker against an ephemeral isolated copy of cwd so parallel writes cannot clobber each other. In Git repositories, copies tracked and unignored working-tree files only. Preserves safe in-tree relative symlinks and refuses symlinks escaping cwd before task spawn. The execution path is reported as the task cwd for traceability and deleted when the task becomes terminal.",
           ),
         timeoutMs: z
           .number()
@@ -680,7 +680,7 @@ export function createEnnodiaServer(
           .boolean()
           .optional()
           .describe(
-            "Run each slice's task against an ephemeral isolated copy of cwd instead of cwd itself, so slices that write files cannot clobber each other. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task cwd is an execution trace; its temporary directory is deleted when the task becomes terminal.",
+            "Run each slice's task against an ephemeral isolated copy of cwd instead of cwd itself, so slices that write files cannot clobber each other. In Git repositories, copies tracked and unignored working-tree files only. Preserves safe in-tree relative symlinks and refuses symlinks escaping cwd before task spawn. The reported task cwd is an execution trace; its temporary directory is deleted when the task becomes terminal.",
           ),
         timeoutMs: z
           .number()

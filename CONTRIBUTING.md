@@ -41,11 +41,12 @@ bun run verify
 - TypeScript typechecking
 - Oxlint
 - Bun tests
-- standalone executable smoke test
 - website build
 - controlled-English deterministic checks
+- standalone executable smoke test
 - task smoke test
 - Model Context Protocol (MCP) smoke test
+- Ennodia IO smoke test
 
 Before changing release metadata, package contents, or registry config, also run:
 
@@ -124,10 +125,10 @@ As a result, `next` points at the newest release, stable or prerelease.
    pack dry-run, and npm publish dry-run.
 3. Commit the version change.
 4. Push a matching tag, for example `v0.1.0-rc.1`.
-5. The `Release` GitHub Actions workflow publishes the core `ennodia` package
-   to npm and JSR, then `@cherninlab/ennodia-io` to npm, the MCP Registry
-   listing, and the GitHub release asset. Re-running a release is safe when a
-   prior attempt published one of these immutable versions.
+5. The `Release` GitHub Actions workflow publishes the seven native packages first.
+   It then publishes the core `ennodia` package to npm and JSR, and `@cherninlab/ennodia-io` to npm.
+   Last, it updates the MCP Registry listing and creates the GitHub release with its assets.
+   Re-running a release is safe when a prior attempt published one of these immutable versions.
 
 **Slow npm visibility.** npm can accept a publish and serve the tarball minutes later.
 The workflow waits up to 30 minutes for the native packages, and again for core and IO.

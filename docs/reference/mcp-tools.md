@@ -15,7 +15,7 @@ By default, Ennodia loads eight core tools, about 13,000 characters of definitio
 They cover handing work to one agent or a team, Compare, waiting, cancelling, run history, and harness recovery.
 
 The full set adds 20 tools for raw tasks, compositional slices, Plan Advisor, budget estimates, separate Compare calls, and skill installation.
-It loads about 46,000 characters of definitions.
+It loads about 49,000 characters of definitions.
 Set `ENNODIA_TOOLS=all` in the server's environment, or add `--tools all` to its arguments:
 
 ```json
@@ -83,7 +83,7 @@ delegated prompt. Task and run views include selected skill metadata in
 This metadata records the request. It does not prove that the native agent loaded or followed the skill.
 
 `ennodia_estimate_budget`, `ennodia_estimate_compositional_budget`,
-`ennodia_start`, `ennodia_run`, `ennodia_start_compare`,
+`ennodia_start`, `ennodia_start_compositional`, `ennodia_run`, `ennodia_start_compare`,
 `ennodia_start_plan_advice`, and `ennodia_start_advised_plan` support a `budget`
 object for local preflight enforcement. Budgeting is an input-token estimate
 plus child-task count guard. It does not claim to know provider billing, output
@@ -91,7 +91,7 @@ tokens, cache behavior, harness-internal context, or private subscription quota.
 
 ### Routing hints
 
-Development versions of `ennodia_run` and `ennodia_start` accept optional `reasoningEffort` for Codex workers, forwarded through the native `model_reasoning_effort` configuration. Other adapters reject an explicit setting. Omission preserves native defaults. This field does not configure comparison agents.
+`ennodia_run` and `ennodia_start` accept optional `reasoningEffort` for Codex workers, forwarded through the native `model_reasoning_effort` configuration. Other adapters reject an explicit setting. Omission preserves native defaults. This field does not configure comparison agents.
 
 Task and run views record the requested value. Model and CLI support remain authoritative.
 
@@ -164,11 +164,12 @@ Task output and history receipts are bounded. They do not provide complete trans
 ### `ennodia_list_harnesses`
 
 Detects supported local artificial intelligence (AI) tools and reports
-availability, runnable state, command path, version, capabilities, and adapter
-notes. Optional `inputGuidance` contains a bounded string array of input advice and scoped observations.
+availability, runnable state, command path, version, capabilities, adapter
+notes, and `readiness`. Optional `inputGuidance` contains a bounded string array of input advice and scoped observations.
 
 Version probes have bounded deadlines. A failed probe appears in adapter notes without blocking other discoveries.
-`runnable` means Ennodia found an executable adapter. Authentication and requested model access still require a real task.
+`runnable` means Ennodia found an executable adapter. `readiness` holds the cached native sign-in status.
+Model access still requires a real task or an explicit verification.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
@@ -309,7 +310,7 @@ same advice cannot authorize a second launch.
 | `adviceId` | required | Ready advice ID returned by `ennodia_start_plan_advice`. |
 | `expectedPlanDigest` | required | Exact `planDigest` returned by `ennodia_get_plan_advice`. |
 | `cwd` | inventoried directory | Working directory for worker tasks. |
-| `isolateCwd` | `false` | Run each worker against an ephemeral isolated copy of `cwd`. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task `cwd` is an execution trace. Ennodia deletes the temporary copy after the task becomes terminal. |
+| `isolateCwd` | `false` | Run each worker against an ephemeral isolated copy of `cwd`. Git checkouts copy tracked and unignored files only. Safe in-tree relative symlinks stay intact, and escaping symlinks fail before launch. The reported task `cwd` is an execution trace. Ennodia deletes the temporary copy after the task becomes terminal. |
 | `timeoutMs` | `600000` | Per-worker timeout, capped at 1 hour. |
 | `budget.maxEstimatedInputTokens` | none | Fail before any worker starts if the exact plan estimate exceeds this value. |
 | `budget.maxChildTasks` | none | Fail before any worker starts if the exact slice count exceeds this value. |
@@ -350,10 +351,12 @@ and checks optional limits.
 | `prompt` | required | Task text to classify, route, and estimate. |
 | `category` | fallback classifier | Optional caller-provided category. |
 | `harnessId` | planner choice | Force one adapter by ID. |
+| `model` | adapter default | Optional model override. Omit it to use the selected harness default. |
 | `mode` | `auto` | `auto`, `single`, or `parallel`. |
 | `compare` | `auto` | Include the Judge + Result Advisor pass in the estimate. |
 | `refresh` | `false` | Re-scan harness discovery before planning. |
 | `maxOutputChars` | effective 24000 | Characters assumed for each successful task in Compare. Ennodia estimates values above the Judge prompt cap at 24000. |
+| `pragmatic` | none | Optional evidence contract with `recipe` (`investigate` or `patch`) and `acceptanceCriteria`. See [Pragmatic run settings](#pragmatic-run-settings). |
 | `budget.maxEstimatedInputTokens` | none | Mark the estimate exceeded above this input-token count. |
 | `budget.maxChildTasks` | none | Mark the estimate exceeded above this child-task count. |
 
@@ -380,6 +383,7 @@ input tokens and child task count without starting child processes.
 | `skillIds` | `[]` | Default installed native skill IDs for slices that omit `slices[].skillIds`. |
 | `includeCompareEstimate` | `true` | Include a later Judge + Result Advisor pass in the returned budget estimate. |
 | `maxOutputChars` | effective 24000 | Characters assumed for each successful slice in Compare. Ennodia estimates values above the Judge prompt cap at 24000. |
+| `pragmatic` | none | Optional evidence contract with `recipe` (`investigate` or `patch`) and `acceptanceCriteria`. See [Pragmatic run settings](#pragmatic-run-settings). |
 | `budget.maxEstimatedInputTokens` | none | Mark the estimate exceeded above this input-token count. |
 | `budget.maxChildTasks` | none | Mark the estimate exceeded above this child-task count. |
 
@@ -417,6 +421,12 @@ Runs usually take minutes. Poll `ennodia_get_run` at sensible intervals. Trust
 | `synthesizerModel` | deprecated | Compatibility alias for `advisorModel`. Ennodia rejects conflicting values. |
 | `maxOutputChars` | `80000` | Characters per successful task loaded for Compare before the 24000-character Judge prompt cap. |
 | `skillIds` | `[]` | Optional installed native skill IDs for selected harnesses. |
+| `pragmatic` | none | Optional evidence contract with `recipe` (`investigate` or `patch`) and `acceptanceCriteria`. See [Pragmatic run settings](#pragmatic-run-settings). |
+| `persistSession` | `false` | Keep the worker's native session for a follow-up. It requires an explicit `harnessId` and one worker without Compare. See [Persistent worker sessions](#persistent-worker-sessions). |
+| `continueTaskId` | none | Task ID of the latest settled persistent task to continue. Pass the same `harnessId`. The working directory stays the same. |
+| `reasoningEffort` | harness default | Codex only. One of `low`, `medium`, `high`, `xhigh`, `max`, or `ultra`. Other harnesses reject it. |
+| `nativeSubagents` | harness default | Codex only. `disabled` turns off Codex's built-in subagent tools. Other harnesses reject it. |
+| `nativeSandbox` | `read-only` on Codex | Codex only. `read-only` or `workspace-write`. Other harnesses reject it. |
 | `budget.maxEstimatedInputTokens` | none | Fail before starting if estimated input tokens exceed this value. |
 | `budget.maxChildTasks` | none | Fail before starting if selected child tasks exceed this value. |
 
@@ -509,6 +519,9 @@ pass. Use it for debugging adapters or manual comparison workflows.
 | `timeoutMs` | `600000` | Timeout for each child task, capped at 1 hour. Omit to use the 10-minute default. |
 | `refresh` | `false` | Re-scan harness discovery before planning. |
 | `skillIds` | `[]` | Optional installed native skill IDs for selected harnesses. |
+| `reasoningEffort` | harness default | Codex only. One of `low`, `medium`, `high`, `xhigh`, `max`, or `ultra`. Other harnesses reject it. |
+| `nativeSubagents` | harness default | Codex only. `disabled` turns off Codex's built-in subagent tools. Other harnesses reject it. |
+| `nativeSandbox` | `read-only` on Codex | Codex only. `read-only` or `workspace-write`. Other harnesses reject it. |
 | `budget.maxEstimatedInputTokens` | none | Fail before starting if estimated input tokens exceed this value. |
 | `budget.maxChildTasks` | none | Fail before starting if selected child tasks exceed this value. |
 
@@ -532,12 +545,13 @@ poll them with `ennodia_get_task`, then pass the useful completed task IDs to
 | `slices[].model` | adapter default | Optional model override for this slice. |
 | `slices[].skillIds` | inherited | Slice-specific native skill IDs. An explicit list, including `[]`, replaces batch `skillIds`. |
 | `cwd` | server process cwd | Working directory for child commands. |
-| `isolateCwd` | `false` | Run each slice against an ephemeral isolated copy of `cwd`. Isolation fails before task spawn if the copied tree contains a symbolic link. The reported task `cwd` is an execution trace. Ennodia deletes the temporary copy after the task becomes terminal. |
+| `isolateCwd` | `false` | Run each slice against an ephemeral isolated copy of `cwd`. Git checkouts copy tracked and unignored files only. Safe in-tree relative symlinks stay intact, and escaping symlinks fail before launch. The reported task `cwd` is an execution trace. Ennodia deletes the temporary copy after the task becomes terminal. |
 | `timeoutMs` | `600000` | Timeout for each slice task, capped at 1 hour. |
 | `refresh` | `false` | Re-scan harness discovery before resolving slice routes. |
 | `skillIds` | `[]` | Default installed native skill IDs for slices that omit `slices[].skillIds`. |
 | `includeCompareEstimate` | `true` | Include a later Judge + Result Advisor pass in the returned budget estimate. |
 | `maxOutputChars` | effective 24000 | Characters assumed for each successful slice in Compare. Ennodia estimates values above the Judge prompt cap at 24000. |
+| `pragmatic` | none | Optional evidence contract with `recipe` (`investigate` or `patch`) and `acceptanceCriteria`. See [Pragmatic run settings](#pragmatic-run-settings). |
 | `budget.maxEstimatedInputTokens` | none | Fail before starting if estimated input tokens exceed this value. |
 | `budget.maxChildTasks` | none | Fail before starting if slice child tasks exceed this value. |
 
@@ -836,7 +850,15 @@ The result includes `installation`, a local self-check of Ennodia's loaded code 
 
 `refresh: true` refreshes installation evidence as well as harness readiness. Scope remains `unknown` when filesystem evidence is insufficient. The report does not verify registry freshness, provider access, disk capacity, or future writes.
 
-It accepts `harnessIds`, `model`, `cwd`, `refresh`, `verify`, and `upgrade`.
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `harnessIds` | all installed | Harnesses to recheck. |
+| `model` | none | Exact model to verify on the selected route. |
+| `cwd` | none | Workspace identity for the readiness receipt. Probes run in an empty temporary directory. |
+| `refresh` | `true` | Invalidate cached readiness and recheck native status. |
+| `verify` | `false` | Send one bounded real model request for each selected route. This uses provider capacity. |
+| `upgrade` | `false` | Run supported updaters first, then rediscover and recheck. Ennodia defers the update while its tasks are active. |
+
 Native status checks are the default. `verify: true` makes a bounded real model request.
 
 `unverified` means model access is unknown. Normal runs use native status checks and let the task verify model access.
@@ -865,7 +887,7 @@ This tool can change installed software and call providers, so it does not decla
 Present `actionRequired` immediately, including on partial success.
 Do not wait for an explicit user question about missing reviewers.
 Run preflight errors return `isError`, recovery actions, and zero started reviewers.
-Run receipts retain `preflight`, `coverage`, and `actionRequired` in compact responses.
+Run receipts retain `coverage` and `actionRequired` in compact responses. Set `compact: false` to read `preflight`.
 Use the matching native recovery action, then recheck the same route.
 
 An expired provider API key returns `credentials-expired` and requires key replacement.

@@ -105,7 +105,7 @@ const questions = [
   <script type="application/ld+json" set:html={JSON.stringify({
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": ["SoftwareApplication", "SoftwareSourceCode"], "@id": new URL("/#software", site).toString(), name: "Ennodia", description, url: site.toString(), applicationCategory: "DeveloperApplication", operatingSystem: "macOS, Linux", isAccessibleForFree: true, license: "https://github.com/cherninlab/ennodia/blob/main/LICENSE", codeRepository: "https://github.com/cherninlab/ennodia" },
+      { "@type": ["SoftwareApplication", "SoftwareSourceCode"], "@id": new URL("/#software", site).toString(), name: "Ennodia", description, url: site.toString(), applicationCategory: "DeveloperApplication", operatingSystem: "macOS, Linux, Windows", isAccessibleForFree: true, license: "https://github.com/cherninlab/ennodia/blob/main/LICENSE", codeRepository: "https://github.com/cherninlab/ennodia" },
       exchangeListSchema(site),
     ],
   }).replace(/</g, "\\u003c")} />

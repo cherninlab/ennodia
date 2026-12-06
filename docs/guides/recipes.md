@@ -49,5 +49,5 @@ Use `ennodia_get_run` to inspect the result.
 The [tool reference](/docs/reference/mcp-tools/) contains exact parameters.
 
 For independent work on the same files, use separate checkouts or `isolateCwd: true`.
-Ennodia refuses symbolic links in copied directories. It deletes each temporary copy when the task ends.
+Ennodia refuses symbolic links that point outside the working directory. It deletes each temporary copy when the task ends.
 Save required changes before relying on a temporary directory as an output artifact.

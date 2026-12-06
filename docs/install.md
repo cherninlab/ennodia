@@ -115,7 +115,8 @@ For example, request a read-only check of one function or one documentation clai
 Include the relevant files or task details in the worker prompt.
 Request evidence the main agent can inspect.
 
-Discovery checks installed commands, not active authentication, model access, or provider quota.
+`ennodia_setup` reads each agent's native sign-in status. It sends no model request.
+Model access and provider quota stay unverified until a task runs.
 A successful small run verifies the selected worker's configuration.
 If provider access is missing, identify the affected worker and its normal login or configuration step.
 
