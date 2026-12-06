@@ -45,11 +45,11 @@ basis is exposed rather than hidden.
 
 ## Ennodia IO
 
-Ennodia IO is a local app interface. Start the Hypertext Transfer Protocol
-(HTTP) server with:
+Ennodia IO is a local app interface. It requires Bun `1.3.14` or newer.
+Start the Hypertext Transfer Protocol (HTTP) server with:
 
 ```sh
-npx -y @cherninlab/ennodia-io
+bunx @cherninlab/ennodia-io
 ```
 
 See [Ennodia IO](/docs/reference/ennodia-io/) for supported fields, rejected
