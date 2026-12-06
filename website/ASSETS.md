@@ -36,12 +36,17 @@ are in `public/fonts`.
 
 ## Charts
 
-Charts use Recharts through the Astro React integration. The token estimate
-chart loads when it becomes visible. Its stages use an ordinal olive ramp,
-`#2c3625`, `#4f6339`, and `#7f975a`. It passes the ordinal palette checks on
-the page background `#f6f4ee`, where the lightest step has 2.95:1 contrast.
-Totals are labeled on each column, and a hidden table repeats every value for
-screen readers. Diagrams stay in HTML and CSS on the same grid.
+The site has no chart at present. The token estimate chart used Recharts
+through the Astro React integration. The chart left the site in 0.6.0. The
+React packages and `src/data/budget-model.ts` followed in December 2026,
+because no page used them. Git history keeps all of it:
+`git log --diff-filter=D -- website/src/components/BudgetChart.tsx`.
+
+The chart's stages used an ordinal olive ramp, `#2c3625`, `#4f6339`, and
+`#7f975a`. It passed the ordinal palette checks on the page background
+`#f6f4ee`, where the lightest step has 2.95:1 contrast. Totals were labeled
+on each column, and a hidden table repeated every value for screen readers.
+Diagrams stay in HTML and CSS on the same grid.
 
 ## Capability strips
 
@@ -77,22 +82,17 @@ Each script in `bench/strips/` renders one of the others, and its header names i
   grass, a fern, a nest, and a path to the sea. They set the mood and carry
   no claim, so their alt text is empty. Astro serves each as WebP at 640,
   960, and 1280 pixels wide.
-- `src/data/agents.ts` holds Fig. 2, the agent graph. Agents are its boxes
-  and Ennodia is the path between them. `graph-layout.ts` places both. Each agent's one strength has a
-  public source in `leaders.ts`. Only the audio route has a recorded run. The
-  others are example requests, and the figure labels them so.
-- `src/data/leaders.ts` holds Figs. 3 and 4. Every value was read at its source on
-  the date the file states. The two mixing findings come from the papers'
-  abstracts.
+- The agent graph (Fig. 2) and the leaderboard figures (Figs. 3 and 4) are
+  not on the site at present. Their data lived in `src/data/agents.ts`,
+  `graph-layout.ts`, and `leaders.ts`, with each value's source and read
+  date. The components left the site in 0.6.0 and the data files followed in
+  December 2026. Git history keeps them:
+  `git log --diff-filter=D -- website/src/data website/src/components`.
 - `src/content/articles` holds long-form write-ups. Each article cites its
   receipts or development records. The controlled-English check covers them.
 
 Only add a recorded run with a receipt, a development record, or a run ID.
 Only add a date that the record states.
-
-Fig. 2 opens in a given state from a link, for posts that discuss one
-route: `/?from=claude&task=review#abilities`. `ennodia=off` shows the same
-task without Ennodia.
 
 To cross-post an article to DEV Community, export it as Markdown:
 
