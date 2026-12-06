@@ -2,6 +2,32 @@
 
 This file records all notable Ennodia changes.
 
+## [0.6.2] - 2026-12-06
+
+### Added
+
+- `ennodia --version` and `ennodia --help`. A person who runs the command by hand gets an answer and the process exits.
+
+### Changed
+
+- A run's answer no longer includes the agent's standard error when standard output has content. Standard error holds tool logs and progress.
+- Cline tasks return the final text from Cline's JSON output. They returned the raw event stream before.
+- `ennodia_get_compositional_status` reports `compareReady` only after every requested task has stopped running.
+
+### Fixed
+
+- Reported an oversized prompt before starting the agent, with the operating-system limit and what to do. The system reported only "argument list too long" before.
+- Kept the status view's `maxOutputChars` out of the ready-made Compare arguments. Compare received each answer cut to 2,000 characters before.
+- Returned `finalMessage` in the compositional status view when output is requested.
+- Cleared an upgrade lease that is older than any real update, even when another process has taken its PID.
+- Stopped standard error text from breaking Judge and Result Advisor JSON parsing in Compare.
+
+### Website and maintenance
+
+- Removed the unused React integration and chart packages from the website. Client JavaScript dropped from 328 kB to 104 kB.
+- Updated `oxlint`, `@lucide/astro`, `actions/setup-node`, and `softprops/action-gh-release`.
+- Made the release workflow wait up to 30 minutes for npm and move `latest` only after the tarballs are downloadable.
+
 ## [0.6.1] - 2026-12-06
 
 ### Fixed
