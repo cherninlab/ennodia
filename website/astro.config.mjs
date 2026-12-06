@@ -1,12 +1,10 @@
 import { defineConfig } from "astro/config";
-import react from "@astrojs/react";
 import starlight from "@astrojs/starlight";
 
 export default defineConfig({
   site: "https://ennodia.cherninlab.com",
   output: "static",
   integrations: [
-    react(),
     starlight({
       title: "Ennodia",
       description: "Connects the AI agents you use: your agent hands a task to another and gets the answer back.",
