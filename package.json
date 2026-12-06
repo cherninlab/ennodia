@@ -1,6 +1,6 @@
 {
   "name": "ennodia",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "mcpName": "io.github.cherninlab/ennodia",
   "description": "Connects the AI agents you use: your agent hands a task to another and gets the answer back",
   "license": "MIT",
@@ -112,12 +112,12 @@
     "typescript": "^6.0.3"
   },
   "optionalDependencies": {
-    "@cherninlab/ennodia-darwin-arm64": "0.6.0",
-    "@cherninlab/ennodia-darwin-x64": "0.6.0",
-    "@cherninlab/ennodia-linux-arm64": "0.6.0",
-    "@cherninlab/ennodia-linux-x64": "0.6.0",
-    "@cherninlab/ennodia-linux-arm64-musl": "0.6.0",
-    "@cherninlab/ennodia-linux-x64-musl": "0.6.0",
-    "@cherninlab/ennodia-win32-x64": "0.6.0"
+    "@cherninlab/ennodia-darwin-arm64": "0.6.1",
+    "@cherninlab/ennodia-darwin-x64": "0.6.1",
+    "@cherninlab/ennodia-linux-arm64": "0.6.1",
+    "@cherninlab/ennodia-linux-x64": "0.6.1",
+    "@cherninlab/ennodia-linux-arm64-musl": "0.6.1",
+    "@cherninlab/ennodia-linux-x64-musl": "0.6.1",
+    "@cherninlab/ennodia-win32-x64": "0.6.1"
   }
 }

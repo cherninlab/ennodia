@@ -2,6 +2,16 @@
 
 This file records all notable Ennodia changes.
 
+## [0.6.1] - 2026-12-06
+
+### Fixed
+
+- Passed the enforced task limit to Antigravity as `--print-timeout`. A task without a caller timeout no longer stops at 5 minutes under the 10-minute default.
+- Started agents, version checks, sign-in checks, and updaters without the `node_modules/.bin` and relative `PATH` entries that `npx` adds. A project file can no longer run in place of `git` or another tool that an agent calls by name.
+- Resolved `brew` and `npm` for explicit harness upgrades from the same cleaned `PATH`.
+- Ignored non-text error payloads in native agent events. Such an event no longer fails the run.
+- Corrected the tool count in the MCP bundle manifest and the Ennodia IO start command in the docs.
+
 ## [0.6.0] - 2026-12-04
 
 ### Added
