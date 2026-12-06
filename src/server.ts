@@ -421,7 +421,7 @@ export function createEnnodiaServer(
     "ennodia_cancel_plan_advice",
     {
       title: "Cancel Ennodia plan advice",
-      description: "Cancel a running Plan Advisor request and its Advisor task.",
+      description: "Cancel a running Plan Advisor request and its Advisor task, or withdraw a ready plan so it can no longer be executed.",
       inputSchema: {
         adviceId: z
           .string()
@@ -500,13 +500,13 @@ export function createEnnodiaServer(
           .enum(["auto", "single", "parallel"])
           .default("auto")
           .describe(
-            "auto follows the planner; single estimates one selected harness; parallel estimates all candidate harnesses.",
+            "auto estimates the three top-ranked runnable harnesses plus Compare (one harness when only one is runnable or for a native-audio probe); single estimates one selected harness; parallel estimates every candidate harness.",
           ),
         compare: z
           .union([z.literal("auto"), z.boolean()])
           .default("auto")
           .describe(
-            "Whether the Judge + Result Advisor comparison should be included in the estimate. auto follows the planner.",
+            "Whether the Judge + Result Advisor comparison should be included in the estimate. auto includes it when two or more harnesses are selected, except for a native-audio probe.",
           ),
         refresh: z
           .boolean()
@@ -519,7 +519,7 @@ export function createEnnodiaServer(
           .max(200_000)
           .optional()
           .describe(
-            "Maximum characters from each successful task output assumed for Judge + Result Advisor input.",
+            "Maximum characters from each successful task output assumed for Judge + Result Advisor input. Use 0 to estimate no Compare, as ennodia_run then skips it.",
           ),
         budget: budgetSchema.optional(),
       },
@@ -737,7 +737,7 @@ export function createEnnodiaServer(
     {
       title: "Run Ennodia",
       description:
-        "Start a high-level Ennodia orchestration. Set pragmatic for evidence-focused investigation or patch proposals with one or more independent workers. Use Plan Advisor for tailored model and skill assignments. Use this as the default entrypoint: it plans routing, starts one or more local harness tasks, optionally compares successful outputs, and returns a run ID. Runs usually take minutes; use ennodia_get_run with waitMs: 30000 and includeEvents: false until terminal, then consume and verify its answer. A wait timeout does not cancel or finish the run.",
+        "Start a high-level Ennodia orchestration. Set pragmatic for evidence-focused investigation or patch proposals with one or more independent workers. Use Plan Advisor for tailored model and skill assignments. Use this as the default entrypoint: it plans routing, starts local harness tasks, compares successful outputs, and returns a run ID. By default it asks the three top-ranked agents and compares their answers; pass mode single or harnessId for one agent. Runs usually take minutes; use ennodia_get_run with waitMs: 30000 and includeEvents: false until terminal, then consume and verify its answer. A wait timeout does not cancel or finish the run.",
       inputSchema: {
         pragmatic: pragmaticSchema.optional(),
         prompt: z
@@ -755,13 +755,13 @@ export function createEnnodiaServer(
           .enum(["auto", "single", "parallel"])
           .default("auto")
           .describe(
-            "auto follows the planner; single runs one selected harness; parallel runs all candidate harnesses.",
+            "auto starts the three top-ranked runnable harnesses for the task and compares their answers (one harness when only one is runnable or for a native-audio probe); single runs one selected harness; parallel runs every candidate harness. Pass mode single or harnessId when one agent is enough.",
           ),
         compare: z
           .union([z.literal("auto"), z.boolean()])
           .default("auto")
           .describe(
-            "Whether to run the Judge + Result Advisor after tasks finish. auto compares when the planner sees value and at least two tasks produce output.",
+            "Whether to run the Judge + Result Advisor after tasks finish. auto compares when two or more harnesses run and at least two produce output, except for a native-audio probe.",
           ),
         cwd: z
           .string()
@@ -834,7 +834,7 @@ export function createEnnodiaServer(
           .max(200_000)
           .optional()
           .describe(
-            "Maximum characters from each successful task output to pass into the Judge + Result Advisor workflow. Use 0 to suppress candidate text.",
+            "Maximum characters Compare keeps from each successful task output (default 80,000). Judge and Result Advisor prompts show at most 24,000 characters of each, keeping the start and end. Use 0 to skip Compare and return the worker outputs.",
           ),
         skillIds: z
           .array(z.string())
@@ -1149,7 +1149,7 @@ export function createEnnodiaServer(
         cwd: z
           .string()
           .optional()
-          .describe("Working directory for Judge and Result Advisor child tasks."),
+          .describe("Working directory for the Judge and Result Advisor tasks. Without one, they run in a new empty temporary directory."),
         timeoutMs: z
           .number()
           .int()
@@ -1166,7 +1166,7 @@ export function createEnnodiaServer(
           .max(200_000)
           .optional()
           .describe(
-            "Maximum characters from each task output to include as a comparison candidate. Use 0 to suppress task output text.",
+            "Maximum characters Compare keeps from each task output (default 80,000). Judge and Result Advisor prompts show at most 24,000 characters of each candidate, keeping the start and end. Use 0 to leave task output out and compare responses only.",
           ),
         budget: budgetSchema.optional(),
       },

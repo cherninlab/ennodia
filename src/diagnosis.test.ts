@@ -32,6 +32,12 @@ describe("diagnoseTasks", () => {
     );
   });
 
+  it("previews the extracted text of a structured stream, not its raw events", () => {
+    const stdout = JSON.stringify({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "Partial finding" } });
+    const diagnosis = diagnoseTasks([taskView({ harnessId: "antigravity", status: "failed", timedOut: true, stdout, finalMessage: "Partial finding", stderr: "error: interrupted" })]);
+    expect(diagnosis?.partialOutputPreviews?.[0]?.preview).toBe("Partial finding error: interrupted");
+  });
+
   it("does not diagnose deadline termination as a bad command configuration", () => {
     const diagnosis = diagnoseTasks([taskView({ timedOut: true, exitCode: 143 })]);
     expect(diagnosis?.suggestions.join(" ")).not.toContain("Check the requested model and command configuration");

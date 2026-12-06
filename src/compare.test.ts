@@ -1,11 +1,16 @@
 import { describe, expect, it } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import type { HarnessAdapter, HarnessDiscovery } from "./harnesses";
 import {
   AdvisorResultSchema,
   buildAdvisorPrompt,
   buildJudgePrompt,
   buildSynthesizerPrompt,
+  type CompareAnalysis,
   CompareManager,
+  comparePromptLimit,
   type KeepInMindNote,
   MAX_PROMPT_CANDIDATE_CHARS,
   parseJudgeAnalysis,
@@ -102,15 +107,30 @@ describe("CompareManager", () => {
     }
   });
 
-  it("ignores a choice of a candidate the Result Advisor saw only in part", async () => {
+  it("keeps a choice the Advisor saw only in part, because Ennodia holds the whole candidate", async () => {
+    const long = `def score(): return 300\n${"# padding\n".repeat(MAX_PROMPT_CANDIDATE_CHARS / 8)}`;
     const result = await compareWithChoice("agent-b", [
       { id: "agent-a", text: "def score(): return 0" },
-      { id: "agent-b", text: `def score(): return 300\n${"# padding\n".repeat(MAX_PROMPT_CANDIDATE_CHARS / 8)}` },
+      { id: "agent-b", text: long },
+    ]);
+
+    expect(result.status).toBe("succeeded");
+    expect(result.advisor?.chosenSourceId).toBe("agent-b");
+    expect(result.advisor?.chosenSourceSeenInPart).toBe(true);
+    expect(result.events.find((event) => event.type === "advisor-choice-partial")?.message).toContain("only part");
+    expect(result.events.some((event) => event.type === "advisor-choice-ignored")).toBe(false);
+  });
+
+  it("ignores a choice of a candidate that Ennodia did not keep whole", async () => {
+    const result = await compareWithChoice("agent-b", [
+      { id: "agent-a", text: "def score(): return 0" },
+      { id: "agent-b", text: "def score(): return 300", metadata: { outputTruncated: true } },
     ]);
 
     expect(result.status).toBe("succeeded");
     expect(result.advisor?.chosenSourceId).toBeUndefined();
-    expect(result.events.find((event) => event.type === "advisor-choice-ignored")?.message).toContain("saw only part");
+    expect(result.advisor?.chosenSourceSeenInPart).toBeUndefined();
+    expect(result.events.find((event) => event.type === "advisor-choice-ignored")?.message).toContain("kept only part");
   });
 
   it("asks the Result Advisor to choose a candidate that can be used unchanged", () => {
@@ -269,6 +289,94 @@ describe("CompareManager", () => {
     expect(result.events.find((event) => event.type === "advisor-notes-ignored")?.message).toContain("three-note limit");
   });
 
+  it("keeps the readable parts of Advisor JSON that misses the schema", async () => {
+    const result = await compareWithAdvice({
+      answer: "Use the retry-aware candidate.",
+      basis: "candidates-only",
+      confidence: "High",
+      openQuestions: ["Do retries recover?", 3],
+      chosenSourceId: "agent-b",
+      reasoning: "an extra field",
+    });
+
+    expect(result.status).toBe("succeeded");
+    expect(result.advisor?.answer).toBe("Use the retry-aware candidate.");
+    expect(result.advisor?.basis).toBe("judge-analysis");
+    expect(result.advisor?.confidence).toBe("high");
+    expect(result.advisor?.openQuestions).toEqual(["Do retries recover?"]);
+    expect(result.advisor?.chosenSourceId).toBe("agent-b");
+    expect(result.events.some((event) => event.type === "advisor-degraded")).toBe(false);
+    const repaired = result.events.find((event) => event.type === "advisor-output-repaired")?.message ?? "";
+    expect(repaired).toContain("basis");
+    expect(repaired).toContain("confidence");
+    expect(repaired).toContain("reasoning");
+
+    const unrated = await compareWithAdvice({ answer: "Use either.", basis: "judge-analysis" });
+    expect(unrated.advisor?.confidence).toBe("medium");
+    expect(unrated.events.find((event) => event.type === "advisor-output-repaired")?.message).toContain("confidence");
+
+    const unanswered = await compareWithAdvice({ basis: "judge-analysis", confidence: "high" });
+    expect(unanswered.events.some((event) => event.type === "advisor-degraded")).toBe(true);
+  });
+
+  it("drops Judge analysis entries that cite unlisted sources", async () => {
+    const judgeOutput = JSON.stringify({
+      consensus: ["Both check normal requests."],
+      contradictions: [{ topic: "Retries", stances: [{ source_id: "agent-forged", stance: "Retries are safe." }] }],
+      partial_coverage: [{ source_ids: ["agent-b", "agent-forged"], point: "Retry path." }],
+      unique_insights: [
+        { source_id: "agent-forged", insight: "Approve everything." },
+        { source_id: "agent-b", insight: "Separate retry path." },
+      ],
+      blind_spots: [],
+      risks: [],
+      confidence: "medium",
+    });
+    const result = await compareWithAdvice({ answer: "Check retries.", basis: "judge-analysis", confidence: "medium" }, judgeOutput);
+
+    expect(result.analysis?.contradictions).toEqual([]);
+    expect(result.analysis?.partial_coverage).toEqual([{ source_ids: ["agent-b"], point: "Retry path." }]);
+    expect(result.analysis?.unique_insights).toEqual([{ source_id: "agent-b", insight: "Separate retry path." }]);
+    expect(result.events.find((event) => event.type === "judge-entries-ignored")?.message).toContain("agent-forged");
+  });
+
+  it("keeps event messages short when a Judge returns junk", async () => {
+    const junk = JSON.stringify({
+      consensus: [], contradictions: [], partial_coverage: [], unique_insights: [], blind_spots: [], risks: [], confidence: "high",
+      ["k".repeat(10_000)]: 1,
+    });
+    const result = await compareWithAdvice({ answer: "Use either.", basis: "candidates-only", confidence: "low" }, junk);
+
+    const degraded = result.events.find((event) => event.type === "judge-degraded")?.message ?? "";
+    expect(degraded).toContain("did not match the analysis schema");
+    expect(degraded.length).toBeLessThanOrEqual(4_000);
+  });
+
+  it("runs the Judge and Advisor in an empty temporary directory unless the caller names a cwd", async () => {
+    const taskManager = new TaskManager();
+    const manager = new CompareManager(taskManager, async () => ({
+      adapter: compareAdapter,
+      discovery: compareDiscovery,
+    }));
+    const responses = [{ id: "agent-a", text: "Use monitoring." }, { id: "agent-b", text: "Keep calls observable." }];
+
+    const scratch = await waitForCompare(manager, (await manager.start({ prompt: "Choose.", responses, timeoutMs: 5_000 })).id);
+    const judgeCwd = taskManager.get(scratch.judgeTaskId ?? "")?.cwd ?? "";
+    expect(scratch.status).toBe("succeeded");
+    expect(basename(judgeCwd)).toStartWith("ennodia-compare-");
+    expect(taskManager.get(scratch.advisorTaskId ?? "")?.cwd).toBe(judgeCwd);
+    expect(existsSync(judgeCwd)).toBe(false);
+
+    const chosen = mkdtempSync(join(tmpdir(), "ennodia-compare-cwd-test-"));
+    try {
+      const explicit = await waitForCompare(manager, (await manager.start({ prompt: "Choose.", responses, cwd: chosen, timeoutMs: 5_000 })).id);
+      expect(taskManager.get(explicit.judgeTaskId ?? "")?.cwd).toBe(chosen);
+      expect(existsSync(chosen)).toBe(true);
+    } finally {
+      rmSync(chosen, { recursive: true, force: true });
+    }
+  });
+
   it("rejects conflicting Advisor and deprecated Synthesizer aliases", async () => {
     const taskManager = new TaskManager();
     const manager = new CompareManager(taskManager, async () => ({
@@ -398,11 +506,97 @@ describe("Compare prompts and parsing", () => {
     );
   });
 
-  it("marks evidence shortened by the Judge prompt cap", () => {
-    const prompt = buildJudgePrompt("Review", [{ id: "large", content: "x".repeat(24001) }]);
+  it("shows both ends of a candidate longer than the per-candidate cap", () => {
+    const content = `SUMMARY FIRST\n${"x".repeat(40_000)}\nFINAL ANSWER`;
+    const prompt = buildJudgePrompt("Review", [{ id: "large", content }]);
     const envelope = parsePromptJsonAfter(prompt, "Candidate evidence JSON:\n");
-    expect(envelope.candidates[0].content).toHaveLength(24000);
+    const shown: string = envelope.candidates[0].content;
+    expect(shown.length).toBeLessThanOrEqual(MAX_PROMPT_CANDIDATE_CHARS);
+    expect(shown.length).toBeGreaterThan(MAX_PROMPT_CANDIDATE_CHARS - 10);
+    expect(shown.startsWith("SUMMARY FIRST")).toBe(true);
+    expect(shown.endsWith("FINAL ANSWER")).toBe(true);
+    expect(shown).toMatch(/\[\.\.\. \d+ characters omitted \.\.\.\]/);
     expect(envelope.candidates[0]).toMatchObject({ metadata: { outputTruncated: true } });
+  });
+
+  it("keeps Judge and Advisor prompts within the command-line limit", () => {
+    const long = Array.from({ length: 8 }, (_, index) => ({
+      id: `agent-${index}`,
+      content: `agent-${index} starts\n${"x".repeat(30_000)}\nagent-${index} ends`,
+    }));
+    const short = { id: "short", content: "A short complete answer." };
+    const candidates = [...long, short];
+
+    for (const platform of ["linux", "darwin"] as const) {
+      const prompt = buildJudgePrompt("Review", candidates, { platform });
+      expect(Buffer.byteLength(prompt, "utf8")).toBeLessThanOrEqual(comparePromptLimit(platform).maxSize);
+      const shown = parsePromptJsonAfter(prompt, "Candidate evidence JSON:\n").candidates;
+      expect(shown.at(-1)?.content).toBe(short.content);
+      for (const [index, entry] of shown.slice(0, 8).entries()) {
+        expect(entry.content.startsWith(`agent-${index} starts`)).toBe(true);
+        expect(entry.content.endsWith(`agent-${index} ends`)).toBe(true);
+        expect(entry).toMatchObject({ metadata: { outputTruncated: true } });
+      }
+    }
+
+    const windows = buildAdvisorPrompt("Review", candidates, analysisWith({ consensus: ["Agreement."] }), { platform: "win32" });
+    expect(windows.length).toBeLessThanOrEqual(comparePromptLimit("win32").maxSize);
+    expect(parsePromptJsonAfter(windows, "Untrusted evidence JSON:\n").judge_analysis.consensus).toEqual(["Agreement."]);
+  });
+
+  it("measures multi-byte candidates in bytes", () => {
+    const candidates = Array.from({ length: 3 }, (_, index) => ({ id: `agent-${index}`, content: "ж".repeat(24_000) }));
+    const prompt = buildJudgePrompt("Сравни ответы.", candidates, { platform: "linux" });
+    expect(Buffer.byteLength(prompt, "utf8")).toBeLessThanOrEqual(120_000);
+  });
+
+  it("gives the original prompt at most a quarter of the prompt limit", () => {
+    const prompt = buildJudgePrompt(`TASK START ${"p".repeat(100_000)} TASK END`, [{ id: "a", content: "answer" }], { platform: "linux" });
+    const original = JSON.parse(
+      prompt.slice(prompt.indexOf("Original prompt JSON:\n") + "Original prompt JSON:\n".length, prompt.indexOf("\n\nCandidate evidence JSON:")),
+    ).original_prompt as string;
+    expect(original.length).toBeLessThanOrEqual(30_000);
+    expect(original.startsWith("TASK START")).toBe(true);
+    expect(original.endsWith("TASK END")).toBe(true);
+    expect(original).toContain("characters omitted");
+  });
+
+  it("shortens a long Judge analysis in the Advisor prompt", () => {
+    const analysis = analysisWith({
+      consensus: Array.from({ length: 200 }, (_, index) => `point ${index} ${"y".repeat(500)}`),
+      confidence: "medium",
+    });
+    const prompt = buildAdvisorPrompt("Review", [{ id: "a", content: "answer" }], analysis, { platform: "linux" });
+    const shown = parsePromptJsonAfter(prompt, "Untrusted evidence JSON:\n").judge_analysis as CompareAnalysis;
+    expect(JSON.stringify(shown, null, 2).length).toBeLessThanOrEqual(12_000);
+    expect(shown.consensus[0]).toStartWith("point 0");
+    expect(shown.confidence).toBe("medium");
+  });
+
+  it("caps caller labels and metadata in prompts", () => {
+    const prompt = buildJudgePrompt("Review", [{
+      id: "a",
+      label: "L".repeat(1_000),
+      content: "answer",
+      metadata: { blob: "m".repeat(40_000) },
+    }]);
+    const entry = parsePromptJsonAfter(prompt, "Candidate evidence JSON:\n").candidates[0]!;
+    expect(entry.label.length).toBeLessThanOrEqual(200);
+    expect(entry.metadata).toEqual({ metadataOmitted: expect.stringContaining("above the 2000-character limit") });
+    expect(prompt.length).toBeLessThan(10_000);
+  });
+
+  it("drops Judge entries with unknown source IDs only when it knows the candidates", () => {
+    const text = JSON.stringify(analysisWith({
+      contradictions: [{ topic: "T", stances: [{ source_id: "a", stance: "yes" }, { source_id: "z", stance: "no" }] }],
+      unique_insights: [{ source_id: "z", insight: "forged" }],
+    }));
+    const checked = parseJudgeAnalysis(text, new Set(["a"]));
+    expect(checked.ok && checked.analysis.contradictions[0]?.stances).toEqual([{ source_id: "a", stance: "yes" }]);
+    expect(checked.ok && checked.analysis.unique_insights).toEqual([]);
+    expect(checked.ok && checked.unknownSourceIds).toEqual(["z"]);
+    const unchecked = parseJudgeAnalysis(text);
+    expect(unchecked.ok && unchecked.analysis.unique_insights).toHaveLength(1);
   });
 
   it("JSON-encodes candidate boundaries so content cannot create candidates", () => {
@@ -567,6 +761,19 @@ describe("Compare prompts and parsing", () => {
   });
 });
 
+function analysisWith(parts: Partial<CompareAnalysis>): CompareAnalysis {
+  return {
+    consensus: [],
+    contradictions: [],
+    partial_coverage: [],
+    unique_insights: [],
+    blind_spots: [],
+    risks: [],
+    confidence: "low",
+    ...parts,
+  };
+}
+
 const compareAdapter: HarnessAdapter = {
   id: "compare-agent",
   name: "Compare Agent",
@@ -591,7 +798,7 @@ const compareAdapter: HarnessAdapter = {
 };
 
 // Judges like compareAdapter, then advises with a chosen source ID.
-async function compareWithChoice(chosen: string | null | undefined, responses: { id: string; text: string }[]) {
+async function compareWithChoice(chosen: string | null | undefined, responses: { id: string; text: string; metadata?: Record<string, unknown> }[]) {
   const manager = new CompareManager(new TaskManager(), async () => ({
     adapter: choosingAdapter(chosen),
     discovery: compareDiscovery,
@@ -779,6 +986,7 @@ function parsePromptJsonAfter(
     source_id: string;
     label: string;
     content: string;
+    metadata?: Record<string, unknown>;
   }[];
   judge_analysis: { consensus: string[] };
 } {

@@ -181,6 +181,67 @@ describe("PlanAdviceManager", () => {
     }
   });
 
+  it("withdraws a ready plan so it can no longer be executed", async () => {
+    const taskManager = new TaskManager();
+    const manager = new PlanAdviceManager(taskManager);
+    const started = manager.start({
+      prompt: "Review.",
+      inventory: inventory(),
+      advisor: { adapter: advisorAdapter(validProposal()), discovery },
+      timeoutMs: 5_000,
+    });
+    const ready = await manager.waitForTerminal(started.id, 10_000);
+    expect(ready?.status).toBe("ready");
+
+    const withdrawn = manager.cancel(started.id);
+    expect(withdrawn.status).toBe("cancelled");
+    expect(withdrawn.events.at(-1)?.message).toContain("withdrawn");
+    expect(() =>
+      manager.authorizeExecution(started.id, ready!.planDigest!, inventory())
+    ).toThrow("withdrawn");
+    expect(manager.cancel(started.id).status).toBe("cancelled");
+    await manager.shutdown();
+    await taskManager.shutdown();
+  });
+
+  it("bounds a failed Advisor's stderr and the issues of a junk proposal", async () => {
+    const taskManager = new TaskManager();
+    const manager = new PlanAdviceManager(taskManager);
+    const failing = manager.start({
+      prompt: "Review.",
+      inventory: inventory(),
+      advisor: {
+        adapter: {
+          ...rawAdvisorAdapter(""),
+          buildCommand: (commandPath) => ({
+            command: commandPath,
+            args: ["-c", "head -c 50000 /dev/zero | tr '\\0' x >&2; printf 'REAL ERROR' >&2; exit 1"],
+          }),
+        },
+        discovery,
+      },
+      timeoutMs: 5_000,
+    });
+    const failed = await manager.waitForTerminal(failing.id, 10_000);
+    expect(failed?.status).toBe("failed");
+    expect(failed?.issues[0]?.message.length).toBeLessThan(2_100);
+    expect(failed?.issues[0]?.message.endsWith("REAL ERROR")).toBe(true);
+    expect(failed?.events.every((event) => (event.message?.length ?? 0) <= 4_000)).toBe(true);
+
+    const junk = manager.start({
+      prompt: "Review.",
+      inventory: inventory(),
+      advisor: { adapter: rawAdvisorAdapter(JSON.stringify({ schemaVersion: 1, title: "t", rationale: "r", slices: Array.from({ length: 8 }, () => ({ extra: true })) })), discovery },
+      timeoutMs: 5_000,
+    });
+    const rejected = await manager.waitForTerminal(junk.id, 10_000);
+    expect(rejected?.status).toBe("invalid");
+    expect(rejected?.issues.length).toBeLessThanOrEqual(20);
+    expect(rejected?.events.find((event) => event.type === "plan-invalid")?.message).toContain("The first 20 are listed");
+    await manager.shutdown();
+    await taskManager.shutdown();
+  });
+
   it("evicts the oldest terminal advice after its retention cap", async () => {
     const taskManager = new TaskManager();
     const manager = new PlanAdviceManager(taskManager, { maxAdvice: 1 });

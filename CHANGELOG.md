@@ -2,6 +2,32 @@
 
 This file records all notable Ennodia changes.
 
+## [0.7.0] - 2026-12-06
+
+### Changed
+
+- `ennodia_run` in `auto` mode starts the three top-ranked runnable agents for the task and compares their answers. Before, it started one agent unless the prompt named a review, a comparison, or a best choice.
+- Auto mode starts one agent when only one is runnable, or when a native-audio task needs a probe first. Pass `mode: "single"` or `harnessId` for one agent.
+- Routing reads the caller's prompt. The pragmatic contract that Ennodia appends for workers no longer moves a task to code agents or starts Compare.
+- A request to change code goes to code agents, even when it names an image or a mobile app. The word "sound" in the sense of "valid" no longer starts a native-audio probe.
+- Antigravity tasks read `agy` output as `stream-json`. A task stopped at its time limit returns the text that Antigravity streamed before the stop.
+- The Judge and Result Advisor run in a new empty temporary directory, not in the workers' workspace. `ennodia_start_compare` still uses a `cwd` that the caller passes.
+- `maxOutputChars: 0` on `ennodia_run` skips Compare and returns the worker outputs. With `compare: true`, Ennodia rejects it before any agent starts.
+- Cancelling a `ready` plan withdraws it, and `ennodia_start_advised_plan` then rejects it.
+
+### Fixed
+
+- Compare showed only the start of a long candidate, so the Judge missed an answer at the end. A prompt now shows the start and the end, with a marker for the omitted middle.
+- Judge and Result Advisor prompts could exceed the Linux argument limit with five long answers. Each prompt now fits in 120,000 bytes, or 24,000 characters on Windows.
+- A candidate that the Result Advisor chose after seeing only part of it was dropped. Ennodia now returns the whole candidate and sets `chosenSourceSeenInPart`.
+- One small schema miss in the Advisor's JSON, such as a confidence of `"High"`, turned the whole JSON into the answer. Ennodia now keeps the answer and the readable fields, and records each repair.
+- Dropped Judge analysis entries that cite a source ID no candidate has.
+- The Compare estimate now counts JSON encoding, candidate labels and metadata, and the Judge analysis in the Advisor prompt.
+- Bounded event messages, Plan Advisor issues, and the standard error of a failed Plan Advisor in views. A junk response could produce a view of megabytes before.
+- A generated slice ID no longer repeats an ID that the caller gave another slice.
+- A failed Compare reports its reason in the run error.
+- The diagnosis preview of a failed task shows the extracted answer text, not raw JSON events.
+
 ## [0.6.2] - 2026-12-06
 
 ### Added

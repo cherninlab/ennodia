@@ -39,6 +39,12 @@ or a small keyword fallback. Pass `category` when you know the work type. The
 fallback is a convenience
 path, not a claim of deep intent understanding.
 
+The router ranks the runnable harnesses for that category. In `auto` mode,
+`ennodia_run` starts the first three and compares their answers. It starts one
+harness when only one is runnable, or when a native-audio task needs a probe
+first. Pass `mode: "single"` or `harnessId` for one agent. The router reads the
+caller's prompt, not the pragmatic contract that Ennodia appends for workers.
+
 ## Plan Advisor
 
 Plan Advisor is an optional suggestion path, not a more powerful router. It sees
@@ -109,8 +115,14 @@ Compare is also serial: the Judge task runs first, then the Result Advisor task
 runs after it completes. If the Judge fails or returns unusable structured
 analysis, the Result Advisor can continue directly from the candidate outputs.
 The result records `basis: "candidates-only"` so the degraded path stays
-visible. For a parallel run with N child agents, count N child runs plus the two
-Compare passes when estimating budget and latency.
+visible. For a run with N child agents, count N child runs plus the two
+Compare passes when estimating budget and latency. An `auto` run with three
+runnable agents makes five model calls.
+
+The Judge and Result Advisor compare text, so they run in an empty temporary
+directory, not in the workers' workspace. Each prompt fits one command argument.
+A long candidate keeps its start and its end, and the prompt marks the omitted
+middle. A candidate the Advisor chooses reaches the caller whole.
 
 ## Return
 

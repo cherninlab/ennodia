@@ -6,7 +6,7 @@ import {
   type BudgetCheck,
   type BudgetLimits,
 } from "./budget";
-import { MAX_PROMPT_CANDIDATE_CHARS, type CompareManager, type CompareView, type KeepInMindNote } from "./compare";
+import type { CompareManager, CompareView, KeepInMindNote } from "./compare";
 import { diagnoseTasks, type TaskDiagnosis } from "./diagnosis";
 import { HarnessReadinessError, harnessAttention, nativeReadinessFailure, type HarnessAttention, type PreflightReport, type HarnessReadiness, type ReadinessState } from "./readiness";
 import type {
@@ -22,8 +22,8 @@ import {
   type RunHistoryListOptions,
   type RunHistorySnapshot,
 } from "./history";
-import { errorMessage, preview, tailItems, truncate } from "./internal";
-import type { RoutePlan } from "./planner";
+import { errorMessage, preview, tailItems, trimEventMessage, truncate } from "./internal";
+import { AUTO_MODE_MAX_HARNESSES, type RoutePlan } from "./planner";
 import type { RouteCategory } from "./priority";
 import { taskAnswerText, type TaskManager, type TaskView } from "./tasks";
 import {
@@ -171,7 +171,8 @@ export type RunManagerDependencies = {
   discoverHarnesses: DiscoverHarnesses;
   findHarnessAdapter: FindHarnessAdapter;
   planRoute: PlanRoute;
-  prepareHarnesses?: (harnesses: HarnessDiscovery[], ids: string[], input: RunStartInput) => Promise<PreflightReport>;
+  /** comparePlanned tells whether the Judge and Result Advisor routes need checks too. */
+  prepareHarnesses?: (harnesses: HarnessDiscovery[], ids: string[], input: RunStartInput, comparePlanned: boolean) => Promise<PreflightReport>;
   describeReadiness?: (harness: HarnessDiscovery, state: ReadinessState, model?: string) => HarnessReadiness;
 };
 
@@ -191,6 +192,8 @@ type InternalRun = {
   status: RunStatus;
   mode: RunMode;
   compareMode: RunCompareMode;
+  /** maxOutputChars 0 passes no worker output to Compare, so the run skips it. */
+  compareOutputSuppressed: boolean;
   pragmatic?: PragmaticOptions;
   model?: string;
   reasoningEffort?: ReasoningEffort;
@@ -225,6 +228,9 @@ type EtaSnapshot = {
 
 const DEFAULT_MAX_EVENTS = 100;
 const DEFAULT_MAX_ANSWER_CHARS = 80_000;
+// Compare keeps at most 200,000 characters of a candidate, the largest
+// maxOutputChars. A chosen candidate is read back whole.
+const COMPARE_CANDIDATE_VIEW_CHARS = 200_000;
 const DEFAULT_SHUTDOWN_DEADLINE_MS = 5_000;
 const DEFAULT_MAX_RUNS = 100;
 // History snapshots are receipts (final answers + Compare analysis), not
@@ -256,6 +262,9 @@ export class RunManager {
       throw new Error("Persistent runs require an explicit harness and one worker without comparison.");
     }
     if (input.persistSession || input.continueTaskId) input = { ...input, mode: "single", compare: false };
+    // Route on the caller's words. The pragmatic contract appended below
+    // mentions tests and files, which would pull every task to code routes.
+    const routingPrompt = input.prompt;
     input = preparePragmaticRun(input);
     if (input.pragmatic && input.nativeSandbox === "workspace-write") throw new Error("Pragmatic recipes do not permit nativeSandbox workspace-write. Use a normal run for authorized edits.");
     validateRunAdvisorAliases(input);
@@ -263,12 +272,16 @@ export class RunManager {
     const harnesses = await this.dependencies.discoverHarnesses({
       refresh: input.refresh,
     });
-    const plan = this.dependencies.planRoute(input.prompt, harnesses, {
+    const plan = this.dependencies.planRoute(routingPrompt, harnesses, {
       category: input.category,
     });
     const mode = input.mode ?? "auto";
     const compareMode = input.compare ?? "auto";
+    assertCompareHasOutput(compareMode, input.maxOutputChars);
     const selectedHarnessIds = selectHarnessIds(input.harnessId, mode, plan);
+    const compareOutputSuppressed = input.maxOutputChars === 0;
+    const comparePlanned = !compareOutputSuppressed &&
+      shouldPlanCompare(compareMode, plan.compareSuggested, selectedHarnessIds.length);
 
     if (selectedHarnessIds.length === 0) {
       const blocked = harnessAttention(harnesses);
@@ -292,11 +305,7 @@ export class RunManager {
       estimateRunBudget({
         prompt: input.prompt,
         selectedHarnessIds,
-        comparePlanned: shouldPlanCompare(
-          compareMode,
-          plan.compareSuggested,
-          selectedHarnessIds.length,
-        ),
+        comparePlanned,
         maxOutputChars: input.maxOutputChars,
       }, this.dependencies.findHarnessAdapter),
       input.budget,
@@ -308,13 +317,14 @@ export class RunManager {
 
     const preflight = await this.dependencies.prepareHarnesses?.(harnesses, selectedHarnessIds, {
       ...input, budget: input.budget?.maxEstimatedInputTokens !== undefined ? { ...input.budget, maxEstimatedInputTokens: input.budget.maxEstimatedInputTokens - budget.estimate.estimatedTotalInputTokens } : input.budget,
-    });
+    }, comparePlanned);
     const now = Date.now();
     const run: InternalRun = {
       id: randomUUID(),
       status: "executing",
       mode,
       compareMode,
+      compareOutputSuppressed,
       pragmatic: input.pragmatic,
       model: input.model,
       reasoningEffort: input.reasoningEffort,
@@ -541,7 +551,12 @@ export class RunManager {
         return;
       }
 
-      if (compareWasExpected(run) && comparableTaskIds.length < 2) {
+      if (compareWasExpected(run) && run.compareOutputSuppressed && comparableTaskIds.length >= 2) {
+        this.pushEvent(run, {
+          type: "compare-skipped",
+          message: "Compare skipped because maxOutputChars is 0. The run returns each worker's output.",
+        });
+      } else if (compareWasExpected(run) && comparableTaskIds.length < 2) {
         this.pushEvent(run, {
           type: "compare-skipped",
           message: "Compare skipped because fewer than two tasks produced output.",
@@ -576,7 +591,8 @@ export class RunManager {
       advisorModel: input.advisorModel,
       synthesizerHarnessId: input.synthesizerHarnessId,
       synthesizerModel: input.synthesizerModel,
-      cwd: input.cwd,
+      // No cwd: the Judge and Advisor compare text in an empty temporary
+      // directory, not in the workers' workspace.
       timeoutMs: input.timeoutMs,
       maxOutputChars: input.maxOutputChars,
     });
@@ -598,8 +614,11 @@ export class RunManager {
     // When the Advisor chose a candidate to use unchanged, the answer carries
     // that candidate's own text after the Advisor's reason.
     const chosen = result.candidates.find((candidate) => candidate.id === result.advisor?.chosenSourceId);
+    const chosenIntro = chosen && (result.advisor?.chosenSourceSeenInPart
+      ? `Chosen answer from ${chosen.label ?? chosen.id}, unchanged. The Result Advisor read only part of it, because it was long:`
+      : `Chosen answer from ${chosen.label ?? chosen.id}, unchanged:`);
     const finalAnswer = advice && chosen
-      ? `${advice}\n\nChosen answer from ${chosen.label ?? chosen.id}, unchanged:\n\n${chosen.content}`
+      ? `${advice}\n\n${chosenIntro}\n\n${chosen.content}`
       : advice;
     if (result.status === "succeeded" && finalAnswer) {
       if (result.advisor?.keepInMind?.length) {
@@ -616,12 +635,14 @@ export class RunManager {
       return;
     }
 
+    const reason = [...result.events].reverse().find((event) => event.type === "failed")?.message;
+    const message = `Compare ended with status ${result.status}${reason ? `: ${reason}` : "."}`;
     this.pushEvent(run, {
       type: "compare-failed",
       compareId: compare.id,
-      message: `Compare ended with status ${result.status}.`,
+      message,
     });
-    this.failRun(run, `Compare ended with status ${result.status}.`);
+    this.failRun(run, `${message} The worker outputs are still available from their task IDs.`);
   }
 
   private async waitForCompare(
@@ -632,10 +653,10 @@ export class RunManager {
       compareId,
       undefined,
       {
-        // A chosen candidate fits in the Advisor's evidence, so this cap
-        // keeps it whole.
+        // A chosen candidate is returned whole, even when the Advisor's
+        // prompt showed only part of it.
         includeCandidates: true,
-        maxCandidateChars: MAX_PROMPT_CANDIDATE_CHARS,
+        maxCandidateChars: COMPARE_CANDIDATE_VIEW_CHARS,
         includeEvents: true,
         maxEvents: 25,
       },
@@ -653,7 +674,7 @@ export class RunManager {
   }
 
   private shouldCompare(run: InternalRun, comparableTaskCount: number): boolean {
-    if (comparableTaskCount < 2) {
+    if (comparableTaskCount < 2 || run.compareOutputSuppressed) {
       return false;
     }
 
@@ -935,6 +956,7 @@ export class RunManager {
     run.events.push({
       at: new Date().toISOString(),
       ...event,
+      message: event.message === undefined ? undefined : trimEventMessage(event.message),
     });
     this.touch(run);
   }
@@ -962,10 +984,17 @@ export function selectHarnessIds(
   }
 
   if (plan.parallelSuggested) {
-    return plan.candidates;
+    return plan.candidates.slice(0, AUTO_MODE_MAX_HARNESSES);
   }
 
   return plan.selected ? [plan.selected] : [];
+}
+
+/** compare true with maxOutputChars 0 would start Compare with no text. */
+export function assertCompareHasOutput(compareMode: RunCompareMode, maxOutputChars: number | undefined): void {
+  if (compareMode === true && maxOutputChars === 0) {
+    throw new Error("compare true needs worker output, and maxOutputChars 0 passes none to Compare. Use a positive maxOutputChars, or compare false.");
+  }
 }
 
 export function shouldPlanCompare(

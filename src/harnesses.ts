@@ -516,9 +516,11 @@ export const harnessAdapters: HarnessAdapter[] = [
       "Runs through the supported `agy` CLI surface.",
       "Defaults to Antigravity sandbox mode for Ennodia-launched tasks.",
       "Passes the prompt as the value of Antigravity's non-interactive `--print` option.",
+      "Reads Antigravity's stream-json output, so a task stopped at its time limit keeps the text it had streamed.",
     ],
     supportsSessionContinuation: true,
     extractSessionId: extractAntigravitySessionId,
+    readinessAnswer: (stdout) => extractAntigravityFinalMessage(stdout) ?? stdout,
     extractFinalMessage: extractAntigravityFinalMessage,
     extractUsage: (stdout) => extractAntigravityUsage(stdout),
     failureReason: (stdout, stderr) => {
@@ -536,26 +538,24 @@ export const harnessAdapters: HarnessAdapter[] = [
         : undefined;
     },
     buildCommand: (commandPath, input) => {
-      const resuming = Boolean(input.nativeSessionId);
-      const persistent = Boolean(input.persistSession || resuming);
       const args = [
         "--sandbox",
       ];
 
-      if (resuming) {
-        args.push("--conversation", input.nativeSessionId!);
+      if (input.nativeSessionId) {
+        args.push("--conversation", input.nativeSessionId);
       }
 
+      // stream-json reports text as it is produced. Text mode prints the
+      // answer only at the end, so a timed-out task returned nothing.
       args.push(
         "--print",
         input.prompt,
         "--print-timeout",
         toGoDuration(input.timeoutMs),
+        "--output-format",
+        "stream-json",
       );
-
-      if (persistent) {
-        args.push("--output-format", "stream-json");
-      }
 
       if (input.cwd) {
         args.push("--add-dir", input.cwd);
@@ -881,10 +881,37 @@ function extractAntigravityResultPayload(stdout: string): Record<string, unknown
   return undefined;
 }
 
+/**
+ * The answer of a finished turn, or the text streamed before the turn ended.
+ * A result without SUCCESS still fails the task through failureReason; its
+ * partial response is kept as evidence.
+ */
 function extractAntigravityFinalMessage(stdout: string): string | undefined {
   const result = extractAntigravityResultPayload(stdout);
-  if (!result || result.status !== "SUCCESS") return undefined;
-  return typeof result.response === "string" ? result.response : undefined;
+  if (result) {
+    const response = typeof result.response === "string" ? result.response : undefined;
+    if (result.status === "SUCCESS") return response;
+    return response?.trim() ? response : antigravityStreamedText(stdout);
+  }
+  return antigravityStreamedText(stdout);
+}
+
+/** Concatenate agent_response text deltas; separate the text of different steps. */
+function antigravityStreamedText(stdout: string): string | undefined {
+  let text = "";
+  let lastStep: unknown;
+  for (const line of stdout.split(/\r?\n/)) {
+    const event = parseJsonObject(line);
+    if (!event || event.event !== "step_update") continue;
+    const step = isRecord(event.step_update) ? event.step_update : event;
+    if (step.step_type !== "agent_response" || typeof step.text_delta !== "string") continue;
+    if (text && step.step_index !== lastStep && !text.endsWith("\n\n")) {
+      text += text.endsWith("\n") ? "\n" : "\n\n";
+    }
+    text += step.text_delta;
+    lastStep = step.step_index;
+  }
+  return text.trim() ? text : undefined;
 }
 
 function extractAntigravityUsage(stdout: string): HarnessUsage | undefined {

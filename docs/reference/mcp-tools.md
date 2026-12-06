@@ -11,11 +11,11 @@ events, child task IDs, Judge + Result Advisor state, and the final answer.
 ## Tool sets
 
 An agent loads every tool definition into each session where Ennodia is configured, even when the session never calls Ennodia.
-By default, Ennodia loads eight core tools, about 13,000 characters of definitions.
+By default, Ennodia loads eight core tools, about 14,000 characters of definitions.
 They cover handing work to one agent or a team, Compare, waiting, cancelling, run history, and harness recovery.
 
 The full set adds 20 tools for raw tasks, compositional slices, Plan Advisor, budget estimates, separate Compare calls, and skill installation.
-It loads about 49,000 characters of definitions.
+It loads about 50,000 characters of definitions.
 Set `ENNODIA_TOOLS=all` in the server's environment, or add `--tools all` to its arguments:
 
 ```json
@@ -101,6 +101,12 @@ uses strong browser, image, code, and research signals. Bare words such as
 `review` or `page` do not route on their own. Pass `harnessId` to skip
 adapter choice and target a specific adapter.
 
+In `auto` mode, `ennodia_run` starts the three top-ranked runnable harnesses for the task category.
+The Judge + Result Advisor then compare their answers.
+Auto mode starts one harness when only one is runnable, or when a native-audio task needs a probe first.
+Pass `mode: "single"` or `harnessId` when one agent is the right choice.
+`parallel` starts every candidate harness.
+
 `harnessId` forces a specific adapter. Current adapter IDs are:
 
 Each adapter starts a supported command-line interface (CLI).
@@ -119,6 +125,8 @@ Each adapter starts a supported command-line interface (CLI).
 Fields named `maxOutputChars`, `maxAnswerChars`, or `maxCandidateChars` bound
 returned text. `0` omits that text while still returning status, IDs, timing,
 and character counts.
+In `ennodia_run`, `maxOutputChars` sets how much of each worker output Compare keeps.
+There, `0` skips Compare, and the run returns the worker outputs.
 
 For task views, `maxOutputChars` bounds each of `stdout`, `stderr`, and `finalMessage`.
 `includeOutput: false` omits their text. `hasOutput` and `finalMessageChars` remain available in compact views.
@@ -323,8 +331,9 @@ and Result Advisor comparison.
 ### `ennodia_cancel_plan_advice`
 
 Cancels an `advising` request and its single Plan Advisor task. Pass `adviceId` from
-`ennodia_start_plan_advice`. Calling it for a terminal request returns
-the existing terminal view.
+`ennodia_start_plan_advice`. For a `ready` request, it withdraws the plan, and
+`ennodia_start_advised_plan` then rejects it. Calling it for another terminal
+request returns the existing terminal view.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
@@ -352,10 +361,10 @@ and checks optional limits.
 | `category` | fallback classifier | Optional caller-provided category. |
 | `harnessId` | planner choice | Force one adapter by ID. |
 | `model` | adapter default | Optional model override. Omit it to use the selected harness default. |
-| `mode` | `auto` | `auto`, `single`, or `parallel`. |
-| `compare` | `auto` | Include the Judge + Result Advisor pass in the estimate. |
+| `mode` | `auto` | `auto` estimates the three top-ranked runnable harnesses. `single` estimates one harness. `parallel` estimates every candidate harness. |
+| `compare` | `auto` | Include the Judge + Result Advisor pass in the estimate. `auto` includes it when two or more harnesses are selected, except for a native-audio probe. |
 | `refresh` | `false` | Re-scan harness discovery before planning. |
-| `maxOutputChars` | effective 24000 | Characters assumed for each successful task in Compare. Ennodia estimates values above the Judge prompt cap at 24000. |
+| `maxOutputChars` | effective 24000 | Characters assumed for each successful task in Compare. Ennodia estimates values above the 24000-character prompt cap at 24000. `0` estimates no Compare, because `ennodia_run` then skips it. |
 | `pragmatic` | none | Optional evidence contract with `recipe` (`investigate` or `patch`) and `acceptanceCriteria`. See [Pragmatic run settings](#pragmatic-run-settings). |
 | `budget.maxEstimatedInputTokens` | none | Mark the estimate exceeded above this input-token count. |
 | `budget.maxChildTasks` | none | Mark the estimate exceeded above this child-task count. |
@@ -394,9 +403,9 @@ assumptions, subscription-limit check status, and exceeded issues.
 
 ### `ennodia_run`
 
-Starts the full orchestration. It plans and executes one or more child tasks.
-It can run the Judge + Result Advisor over successful outputs. It exposes the
-final answer through `ennodia_get_run`.
+Starts the full orchestration. By default it starts the three top-ranked agents
+for the task, then runs the Judge + Result Advisor over their successful outputs.
+It exposes the final answer through `ennodia_get_run`.
 
 Runs usually take minutes. Poll `ennodia_get_run` at sensible intervals. Trust
 `remainingMs` and `etaConfidence`. Do not give up after a few seconds.
@@ -406,12 +415,12 @@ Runs usually take minutes. Poll `ennodia_get_run` at sensible intervals. Trust
 | `prompt` | required | Task sent to the selected local AI tools. |
 | `category` | fallback classifier | Optional caller-provided category. |
 | `harnessId` | planner choice | Force one adapter by ID. |
-| `mode` | `auto` | `auto`, `single`, or `parallel`. |
-| `cwd` | server process cwd | Working directory for child commands. |
+| `mode` | `auto` | `auto` starts the three top-ranked runnable harnesses and compares their answers. `single` runs one harness. `parallel` runs every candidate harness. |
+| `cwd` | server process cwd | Working directory for worker tasks. The Judge and Result Advisor run in an empty temporary directory. |
 | `isolateCwd` | `false` | Run each selected harness against an ephemeral isolated copy of `cwd`. Git checkouts copy tracked and unignored files only. Safe in-tree relative symlinks stay intact. Escaping symlinks fail before launch. Ennodia deletes the temporary copy after the task becomes terminal. |
 | `model` | adapter default | Optional model override passed to task harnesses. |
 | `timeoutMs` | `600000` | Timeout for each child task, capped at 1 hour. Omit to use the 10-minute default. |
-| `compare` | `auto` | `auto`, `true`, or `false`. |
+| `compare` | `auto` | `auto`, `true`, or `false`. `auto` compares when two or more harnesses run and at least two produce output. |
 | `refresh` | `false` | Re-scan harness discovery before planning. |
 | `judgeHarnessId` | Compare priority | Harness used for the Judge pass. |
 | `judgeModel` | Judge default | Optional Judge model override. |
@@ -419,7 +428,7 @@ Runs usually take minutes. Poll `ennodia_get_run` at sensible intervals. Trust
 | `advisorModel` | Result Advisor harness default | Optional Result Advisor model override. |
 | `synthesizerHarnessId` | deprecated | Compatibility alias for `advisorHarnessId`. Ennodia rejects conflicting values. |
 | `synthesizerModel` | deprecated | Compatibility alias for `advisorModel`. Ennodia rejects conflicting values. |
-| `maxOutputChars` | `80000` | Characters per successful task loaded for Compare before the 24000-character Judge prompt cap. |
+| `maxOutputChars` | `80000` | Characters Compare keeps from each successful task. A prompt shows at most 24000 characters of each, with the start and the end. `0` skips Compare and returns the worker outputs. |
 | `skillIds` | `[]` | Optional installed native skill IDs for selected harnesses. |
 | `pragmatic` | none | Optional evidence contract with `recipe` (`investigate` or `patch`) and `acceptanceCriteria`. See [Pragmatic run settings](#pragmatic-run-settings). |
 | `persistSession` | `false` | Keep the worker's native session for a follow-up. It requires an explicit `harnessId` and one worker without Compare. See [Persistent worker sessions](#persistent-worker-sessions). |
@@ -636,9 +645,9 @@ caller-supplied responses.
 | `advisorModel` | Result Advisor harness default | Optional Result Advisor model override. |
 | `synthesizerHarnessId` | deprecated | Compatibility alias for `advisorHarnessId`. Ennodia rejects conflicting values. |
 | `synthesizerModel` | deprecated | Compatibility alias for `advisorModel`. Ennodia rejects conflicting values. |
-| `cwd` | server process cwd | Working directory for the Judge and Result Advisor tasks. |
+| `cwd` | empty temporary directory | Working directory for the Judge and Result Advisor tasks. Without one, they run in a new empty directory that Ennodia removes afterwards. |
 | `timeoutMs` | `600000` | Timeout for each child task. Capped at 1 hour. |
-| `maxOutputChars` | `80000` | Characters per task candidate loaded for Compare before the 24000-character Judge prompt cap. |
+| `maxOutputChars` | `80000` | Characters Compare keeps from each task candidate. A longer output keeps its start and its end. `0` leaves task output out, so only `responses` are compared. |
 | `budget.maxEstimatedInputTokens` | none | Fail before starting if estimated Judge/Result Advisor input tokens exceed this value. |
 | `budget.maxChildTasks` | none | Fail before starting if the Judge plus Result Advisor task count exceeds this value. |
 
@@ -646,6 +655,18 @@ Compare requests that the Judge map agreements, contradictions, unique insights,
 blind spots, and risks. The Result Advisor uses that analysis plus the original
 candidates to return a typed answer, basis, confidence, and open questions.
 This is model-led comparison, not formal voting.
+
+Each Judge or Result Advisor prompt fits one command argument.
+It holds at most 120,000 bytes, or 24,000 characters on Windows.
+A prompt shows at most 24,000 characters of one candidate, with the start, the end, and a marker for the omitted middle.
+When the candidates do not fit together, the longest ones lose more of their middles first.
+The original prompt gets at most a quarter of the limit, and the Judge analysis in the Advisor prompt at most 12,000 characters.
+Labels keep 200 characters, and metadata over 2,000 characters is replaced by a note.
+
+Ennodia drops Judge analysis entries that cite a source ID no candidate has, with a `judge-entries-ignored` event.
+When the Advisor's JSON misses the schema in small ways, Ennodia keeps the answer and the readable fields.
+It records each repair in an `advisor-output-repaired` event, such as a confidence of `"High"` or an unknown field.
+Raw text becomes the answer only when the output has no JSON object or no answer text.
 
 The Result Advisor also returns `keepInMind`: up to three task-specific notes that the receiving agent could overlook.
 The field defaults to `[]` when omitted or when no useful notes are available.
@@ -668,9 +689,12 @@ When one candidate fully answers the prompt as it stands, such as a complete
 file, the Result Advisor names it in `chosenSourceId`. A caller can then use
 that candidate's own text, not a rewrite. `ennodia_run` does this for you: its
 final answer is the Advisor's reason, then the chosen candidate unchanged.
-Ennodia keeps the field only when it names a listed candidate that the Advisor
-saw in full. Otherwise it records an `advisor-choice-ignored` event. A blank
-or null value means no choice.
+Ennodia keeps the field only when it names a listed candidate that Ennodia kept whole.
+Otherwise it records an `advisor-choice-ignored` event. A blank or null value means no choice.
+
+A long candidate can be chosen after the Advisor saw only part of it.
+Ennodia still returns the whole candidate, sets `chosenSourceSeenInPart: true`, and records an `advisor-choice-partial` event.
+The run's final answer says that the Advisor read only part of the chosen answer.
 
 ### `ennodia_get_compare`
 

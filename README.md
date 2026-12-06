@@ -55,6 +55,7 @@ Have it list the open questions while we continue here.
 ```
 
 You can name an agent, model, or installed skill, or let your main agent choose.
+Without a named agent, a run sends the task to the three top-ranked agents and compares their answers.
 
 ## Try it with your agents
 

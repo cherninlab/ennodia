@@ -185,6 +185,44 @@ describe("EnnodiaCore", () => {
     await core.shutdown();
   });
 
+  it("routes run estimates on the caller's prompt, not on the pragmatic contract", async () => {
+    const routed: string[] = [];
+    const core = new EnnodiaCore({
+      discoverHarnesses: async () => [coreDiscovery],
+      findHarnessAdapter: (id) => id === coreAdapter.id ? coreAdapter : undefined,
+      planRoute: (prompt) => {
+        routed.push(prompt);
+        return coreRoutePlan;
+      },
+    });
+    const pragmatic = { recipe: "investigate" as const, acceptanceCriteria: "Cite every test file you read." };
+    const withContract = await core.estimateRun({ prompt: "Summarize the latest research.", pragmatic });
+    const without = await core.estimateRun({ prompt: "Summarize the latest research." });
+    expect(routed).toEqual(["Summarize the latest research.", "Summarize the latest research."]);
+    // The estimate still counts the contract that the worker receives.
+    expect(withContract.budget.estimate.estimatedTotalInputTokens).toBeGreaterThan(without.budget.estimate.estimatedTotalInputTokens);
+    await core.shutdown();
+  });
+
+  it("plans no Compare in run estimates when maxOutputChars is 0, as ennodia_run does", async () => {
+    const second: HarnessAdapter = { ...coreAdapter, id: "core-second" };
+    const core = new EnnodiaCore({
+      discoverHarnesses: async () => [coreDiscovery, { ...coreDiscovery, id: second.id }],
+      findHarnessAdapter: (id) => id === coreAdapter.id ? coreAdapter : id === second.id ? second : undefined,
+      planRoute: () => ({ ...coreRoutePlan, candidates: [coreAdapter.id, second.id], parallelSuggested: true, compareSuggested: true }),
+    });
+    const planned = await core.estimateRun({ prompt: "Compare the answers." });
+    const skipped = await core.estimateRun({ prompt: "Compare the answers.", maxOutputChars: 0 });
+
+    expect(planned.selectedHarnessIds).toEqual([coreAdapter.id, second.id]);
+    expect(planned.budget.estimate.comparePlanned).toBe(true);
+    expect(skipped.budget.estimate.comparePlanned).toBe(false);
+    expect(skipped.budget.estimate.estimatedCompareInputTokens).toBe(0);
+    await expect(core.estimateRun({ prompt: "Compare the answers.", compare: true, maxOutputChars: 0 }))
+      .rejects.toThrow("maxOutputChars 0 passes none to Compare");
+    await core.shutdown();
+  });
+
   it("rejects unknown harnesses in run estimates", async () => {
     const core = createFixtureCore();
 
@@ -481,6 +519,12 @@ describe("EnnodiaCore", () => {
     ).rejects.toThrow("Duplicate compositional slice ID: dup");
 
     await expect(core.startCompositional({ prompt: "goal", slices: [] })).rejects.toThrow("At least one");
+    // A generated ID must not take an ID the caller gave another slice.
+    const collided = await core.estimateCompositional({
+      prompt: "goal",
+      slices: [{ id: "slice-2", prompt: "first" }, { prompt: "second" }, { prompt: "third" }],
+    });
+    expect(collided.slices.map((slice) => slice.sliceId)).toEqual(["slice-2", "slice-2-2", "slice-3"]);
     const assignment = {
       prompt: "overall goal",
       pragmatic: { recipe: "investigate" as const, acceptanceCriteria: "Cite exact paths" },

@@ -23,8 +23,9 @@ cost, subscription use, or child-task count.
 - selected harness identifiers (IDs)
 - if Compare is planned
 - prompt input estimate
-- potential Compare input from bounded candidate outputs, capped by the same
-  24,000-character per-candidate truncation used in the judge prompt
+- potential Compare input from bounded candidate outputs: at most 24,000
+  characters per candidate, the most one prompt shows, plus 10% for JSON encoding
+- a reserve of up to 12,000 characters for the Judge analysis in the Advisor prompt
 - subscription-limit check status when a supported local surface exposes it
 - any exceeded local limits
 
@@ -51,6 +52,7 @@ cost, cache behavior, harness-internal context, or private subscription quota.
 
 If the estimate is too high, use one or more of these changes:
 
+- Set `mode: "single"`. In `auto` mode, a run starts three agents and Compare.
 - Select fewer harnesses.
 - Make the prompt shorter.
 - Decrease `maxOutputChars`.
@@ -97,8 +99,8 @@ supported quota surface.
 
 ## Practical defaults
 
-- Start with one agent and a narrow task. Add attempts when they address a specific uncertainty.
-- Use `maxOutputChars` to keep Compare input bounded.
+- Start with one agent and a narrow task: set `mode: "single"`. Add attempts when they address a specific uncertainty.
+- Use `maxOutputChars` to keep Compare input bounded. In a run, `maxOutputChars: 0` skips Compare.
 - Keep `maxChildTasks` set when the prompt may route to many adapters.
 - Treat unknown subscription-limit status as a transparency signal, not proof
   that a run is cheap or expensive.

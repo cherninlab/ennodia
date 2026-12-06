@@ -103,6 +103,12 @@ Check the requested tool access in normal Antigravity settings. A denied read do
 
 Ennodia passes the task limit to `agy` as `--print-timeout`. This includes the default limit.
 
+Ennodia reads `agy` output as `--output-format stream-json`.
+When a task stops at its limit, the answer is the text Antigravity streamed before the stop.
+Text output prints the answer only at the end, so a stopped task returned nothing.
+This path follows the [documented event format](https://antigravity.google/docs/cli/headless/).
+It is covered by unit tests, not yet by a recorded `agy` run.
+
 Ennodia uses `agy --print` with a text prompt containing local paths.
 Antigravity's documented stream input accepts text blocks only. It rejects media blocks.
 Use native `view_file` inspection when the selected harness and model expose it.

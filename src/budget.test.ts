@@ -5,7 +5,7 @@ import {
   estimateRunBudget,
   estimateTaskBatchBudget,
 } from "./budget";
-import { buildAdvisorPrompt, buildJudgePrompt, MAX_PROMPT_CANDIDATE_CHARS } from "./compare";
+import { buildAdvisorPrompt, buildJudgePrompt, comparePromptResponseChars, MAX_PROMPT_CANDIDATE_CHARS } from "./compare";
 import { harnessAdapters, type HarnessAdapter } from "./harnesses";
 import { TaskManager } from "./tasks";
 
@@ -197,7 +197,7 @@ describe("budget estimates", () => {
     expect(check.issues.join(" ")).toContain("maxChildTasks 2");
   });
 
-  it("caps task candidate Compare estimates at the judge prompt truncation bound", () => {
+  it("caps task candidate Compare estimates at the most one prompt shows", () => {
     const estimate = estimateCompareBudget({
       prompt: "Judge this.",
       taskCandidateCount: 1,
@@ -211,10 +211,51 @@ describe("budget estimates", () => {
     expect(estimate.maxOutputCharsPerCandidate).toBe(
       MAX_PROMPT_CANDIDATE_CHARS,
     );
-    expect(judgePrompt).toContain("x".repeat(MAX_PROMPT_CANDIDATE_CHARS - 3));
-    expect(judgePrompt).not.toContain("x".repeat(MAX_PROMPT_CANDIDATE_CHARS));
+    expect(judgePrompt).toContain("x".repeat(MAX_PROMPT_CANDIDATE_CHARS / 2 - 100));
+    expect(judgePrompt).not.toContain("x".repeat(MAX_PROMPT_CANDIDATE_CHARS / 2 + 100));
     expect(estimate.assumptions.join(" ")).toContain(
       `${MAX_PROMPT_CANDIDATE_CHARS} characters`,
     );
+  });
+
+  it("estimates at least what long code candidates, analysis, and metadata send", async () => {
+    const code = Array.from({ length: 900 }, (_, index) => `\tconst value${index} = "item \\ ${index}";\n`).join("").slice(0, 24_000);
+    const responses = [
+      { id: "agent-a", text: code, metadata: { blob: "m".repeat(40_000) } },
+      { id: "agent-b", label: "B".repeat(500), text: code },
+    ];
+    const candidates = responses.map((response) => ({ id: response.id, label: response.label, content: response.text, metadata: response.metadata }));
+    const analysis = {
+      consensus: ["y".repeat(3_600)], contradictions: [], partial_coverage: [], unique_insights: [], blind_spots: [], risks: [],
+      confidence: "medium" as const,
+    };
+    const adapter: HarnessAdapter = {
+      id: "budget-fixture", name: "Budget fixture", kind: "cli", commandCandidates: ["sh"], capabilities: [],
+      buildCommand: (command, input) => ({ command, args: ["-c", 'printf "%s" "$1"', "budget-fixture", input.prompt] }),
+    };
+    const manager = new TaskManager();
+    let actualPromptTokens = 0;
+    try {
+      for (const comparePrompt of [buildJudgePrompt("Pick one.", candidates), buildAdvisorPrompt("Pick one.", candidates, analysis)]) {
+        const { task } = manager.start(adapter, {
+          id: adapter.id, name: adapter.name, kind: adapter.kind, available: true, runnable: true,
+          commandPath: "/bin/sh", capabilities: [], notes: [],
+        }, { prompt: comparePrompt, timeoutMs: 5_000 });
+        const result = await manager.waitForTerminal(task.id, 5_000);
+        expect(result?.status).toBe("succeeded");
+        actualPromptTokens += Math.ceil(result!.stdout.length / 4);
+      }
+    } finally {
+      await manager.shutdown();
+    }
+    const estimate = estimateCompareBudget({
+      prompt: "Pick one.",
+      taskCandidateCount: 0,
+      responseCandidateCount: responses.length,
+      responseCandidateChars: responses.reduce((total, response) => total + comparePromptResponseChars(response), 0),
+    });
+    expect(estimate.estimatedCompareInputTokens).toBeGreaterThanOrEqual(actualPromptTokens);
+    // An upper bound, not a wild one.
+    expect(estimate.estimatedCompareInputTokens).toBeLessThan(actualPromptTokens * 1.5);
   });
 });
