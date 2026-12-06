@@ -334,6 +334,21 @@ describe("harness adapters", () => {
     }
   });
 
+  it("returns Cline's final text from its JSON events for tasks, not the event stream", () => {
+    const cline = harnessAdapters.find((adapter) => adapter.id === "cline")!;
+    const events = (finishReason: string) => [
+      JSON.stringify({ type: "run_start", text: "Review the plan." }),
+      "plain diagnostic line",
+      JSON.stringify({ type: "tool_call", name: "read_file" }),
+      JSON.stringify({ type: "run_result", finishReason, text: "The plan misses a rollback step." }),
+    ].join("\n");
+
+    expect(cline.extractFinalMessage?.(events("completed"))).toBe("The plan misses a rollback step.");
+    expect(cline.extractFinalMessage?.(events("aborted"))).toBeUndefined();
+    expect(cline.extractFinalMessage?.("not json")).toBeUndefined();
+    expect(cline.readinessAnswer?.(events("completed"))).toBe("The plan misses a rollback step.");
+  });
+
   it("scopes Antigravity's native-audio evidence to the observed CLI, model, and sample", () => {
     const adapter = harnessAdapters.find((candidate) => candidate.id === "antigravity");
     const guidance = adapter?.inputGuidance?.join("\n") ?? "";

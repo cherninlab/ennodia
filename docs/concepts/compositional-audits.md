@@ -140,6 +140,7 @@ Each slice starts one task. Poll the returned task IDs with
 
 When `compareReady` is true, pass the returned `readyTaskIds` to
 `ennodia_start_compare`.
+`compareReady` becomes true after every requested task has stopped running.
 
 ```json
 {

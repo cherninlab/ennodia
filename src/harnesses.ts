@@ -476,18 +476,9 @@ export const harnessAdapters: HarnessAdapter[] = [
     notes: [
       "Runs through `cline` with auto-approval explicitly disabled.",
     ],
-    readinessAnswer: (stdout) => {
-      // Public CLI JSON contract: docs/cli/cli-reference.mdx in cline/cline.
-      for (const line of stdout.trim().split(/\r?\n/).reverse()) {
-        try {
-          const event = JSON.parse(line);
-          if (event.type === "run_result") {
-            return event.finishReason !== "aborted" && typeof event.text === "string" ? event.text : undefined;
-          }
-        } catch { /* Ignore diagnostics outside the JSON result. */ }
-      }
-      return undefined;
-    },
+    readinessAnswer: extractClineFinalMessage,
+    // `--json` prints an event stream. A task returns the final text from it.
+    extractFinalMessage: extractClineFinalMessage,
     buildCommand: (commandPath, input) => {
       const args = ["--auto-approve", "false", "--json"];
 
@@ -731,6 +722,19 @@ export async function discoverHarnesses(
   } finally {
     inFlightDiscovery = undefined;
   }
+}
+
+/** Public CLI JSON contract: docs/cli/cli-reference.mdx in cline/cline. */
+function extractClineFinalMessage(stdout: string): string | undefined {
+  for (const line of stdout.trim().split(/\r?\n/).reverse()) {
+    try {
+      const event = JSON.parse(line);
+      if (event.type === "run_result") {
+        return event.finishReason !== "aborted" && typeof event.text === "string" ? event.text : undefined;
+      }
+    } catch { /* Ignore diagnostics outside the JSON result. */ }
+  }
+  return undefined;
 }
 
 function extractClaudeResultEvent(stdout: string): Record<string, unknown> | undefined {

@@ -29,6 +29,7 @@ export type HarnessReadinessOptions = {
   isBusy?: () => boolean;
 };
 
+const LEASE_MAX_AGE_MS = 10 * 60_000;
 const BLOCKED = new Set<ReadinessState>(["login-required", "credentials-expired", "setup-required", "model-unavailable", "quota-exhausted", "updating"]);
 export function readinessBlocked(readiness?: HarnessReadiness): boolean { return Boolean(readiness && BLOCKED.has(readiness.state)); }
 export function harnessAttention(harnesses: HarnessDiscovery[]): HarnessAttention[] {
@@ -170,6 +171,14 @@ export class HarnessReadinessManager {
   }
   private clearDeadLease(lock: string): void {
     if (!existsSync(lock)) return;
+    // An updater is stopped after 120 seconds. An older lease belongs to a
+    // server that died, even when another process has taken its PID since.
+    try {
+      if (this.now() - lstatSync(lock).mtimeMs > LEASE_MAX_AGE_MS) {
+        rmSync(lock, { recursive: true, force: true });
+        return;
+      }
+    } catch { return; /* raced with release */ }
     let owner: number;
     try { owner = JSON.parse(readFileSync(join(lock, "owner.json"), "utf8")).pid; }
     catch {

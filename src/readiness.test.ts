@@ -452,6 +452,25 @@ describe("harness readiness", () => {
       expect((await reader.check(h, adapter, { refresh: true, verify: true })).state).toBe("ready");
     } finally { release?.(); await updater.shutdown(); await reader.shutdown(); rmSync(dir, { recursive: true, force: true }); }
   });
+  it("clears an upgrade lease that is older than any real update, even when its PID is alive", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ennodia-stale-lease-"));
+    const path = join(dir, "agy");
+    writeFileSync(path, "fixture");
+    const h = { ...harness, id: "antigravity", commandPath: path };
+    let release!: () => void;
+    // The updater takes the lease and never returns, as a server that was killed mid-update would leave it.
+    const updater = new HarnessReadinessManager({ stateDir: dir, runCommand: async () => { await new Promise<void>(resolve => { release = resolve; }); return ok(); } });
+    const fresh = new HarnessReadinessManager({ stateDir: dir, autoUpgrade: false, runCommand: reply });
+    const later = new HarnessReadinessManager({ stateDir: dir, autoUpgrade: false, runCommand: reply, now: () => Date.now() + 11 * 60_000 });
+    try {
+      const pending = updater.upgrade(h);
+      // The lease holder is this live process, so a PID check alone keeps the lease.
+      expect((await fresh.check(h, adapter)).state).toBe("updating");
+      expect((await later.check(h, adapter)).state).toBe("unverified");
+      release();
+      await pending;
+    } finally { release?.(); await updater.shutdown(); await fresh.shutdown(); await later.shutdown(); rmSync(dir, { recursive: true, force: true }); }
+  });
   it("keeps a mid-review login failure actionable in compact run receipts", async () => {
     const failing = { ...adapter, buildCommand: (_path: string, input: { prompt: string; cwd?: string }) => ({ command: process.execPath, args: ["-e", "console.error('OAuth session expired'); process.exit(1)", input.prompt], cwd: input.cwd }) };
     const core = new EnnodiaCore({ discoverHarnesses: async () => [harness], findHarnessAdapter: () => failing, readinessOptions: { autoUpgrade: false, runCommand: reply } });

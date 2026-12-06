@@ -22,7 +22,7 @@ Restart the MCP server after updating Ennodia to load discovery changes.
 | `opencode` | <span class="agent-logo agent-logo--opencode" aria-hidden="true"></span>OpenCode | Runs through `opencode run`. |
 | `kilo` | <span class="agent-logo agent-logo--kilo-code" aria-hidden="true"></span>Kilo Code | Uses the supported Kilo CLI surface when available. |
 | `kiro` | <span class="agent-logo agent-logo--kiro" aria-hidden="true"></span>Kiro CLI | Uses the supported Kiro CLI surface when available. |
-| `cline` | <span class="agent-logo agent-logo--cline" aria-hidden="true"></span>Cline CLI | Ennodia reports it as unavailable when the local CLI cannot run non-interactively. |
+| `cline` | <span class="agent-logo agent-logo--cline" aria-hidden="true"></span>Cline CLI | Runs through `cline --json` with auto-approval off. Ennodia returns the final text from the JSON output. |
 | `hermes-agent` | <span class="agent-logo agent-logo--hermes-agent" aria-hidden="true"></span>Hermes Agent | Uses the supported Hermes Agent CLI surface when available. |
 | `antigravity` | <span class="agent-logo agent-logo--antigravity" aria-hidden="true"></span>Antigravity | Runs through `agy` and supports browser-oriented review tasks. |
 

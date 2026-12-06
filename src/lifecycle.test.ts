@@ -51,6 +51,46 @@ describe("owned task lifecycle", () => {
     } finally { await manager.shutdown(); }
   });
 
+  it("reports compare readiness only when no shard is running, without leaking the view limit", async () => {
+    const manager = new TaskManager();
+    const quick = adapter("console.log('shard answer')");
+    const slow = adapter("await new Promise((resolve) => setTimeout(resolve, 30_000))");
+    try {
+      const done = [manager.start(quick, discovery, { prompt: "a" }).task, manager.start(quick, discovery, { prompt: "b" }).task];
+      const running = manager.start(slow, discovery, { prompt: "c" }).task;
+      for (const task of done) await manager.waitForTerminal(task.id, 2_000);
+      const ids = [...done, running].map((task) => task.id);
+      const views = () => ids.map((id) => manager.get(id, { includeOutput: true, maxOutputChars: 2_000 })!);
+
+      const partial = summarizeCompositionalTasks({ requestedTaskIds: ids, tasks: views(), prompt: "review", includeOutput: true, maxOutputChars: 2_000 });
+      expect(partial.readyTaskIds).toHaveLength(2);
+      expect(partial.runningTaskIds).toEqual([running.id]);
+      expect(partial.compareReady).toBe(false);
+      expect(partial.compareNext).toBeUndefined();
+
+      manager.cancel(running.id);
+      await manager.waitForTerminal(running.id, 2_000);
+      const settled = summarizeCompositionalTasks({ requestedTaskIds: ids, tasks: views(), prompt: "review", includeOutput: true, maxOutputChars: 2_000 });
+      expect(settled.compareReady).toBe(true);
+      expect(settled.compareNext).toEqual({ prompt: "review", taskIds: done.map((task) => task.id) });
+    } finally { await manager.shutdown(); }
+  });
+
+  it("returns a shard's final message in the status view when output is requested", async () => {
+    const manager = new TaskManager();
+    const finalAdapter: HarnessAdapter = {
+      ...adapter(""), buildCommand: (command, input) => ({ command, args: ["-e", "await Bun.write(process.argv[1], 'final answer')", input.finalMessagePath!] }),
+    };
+    try {
+      const task = manager.start(finalAdapter, discovery, { prompt: "fixture" }).task;
+      await manager.waitForTerminal(task.id, 2_000);
+      const withOutput = summarizeCompositionalTasks({ requestedTaskIds: [task.id], tasks: [manager.get(task.id, { includeOutput: true })!], includeOutput: true, minSuccessfulTasksForCompare: 1 });
+      expect(withOutput.tasks[0]?.finalMessage).toBe("final answer");
+      const compact = summarizeCompositionalTasks({ requestedTaskIds: [task.id], tasks: [manager.get(task.id, { includeOutput: false })!], minSuccessfulTasksForCompare: 1 });
+      expect(compact.tasks[0]?.finalMessage).toBeUndefined();
+    } finally { await manager.shutdown(); }
+  });
+
   it("recognizes a final-file answer in compact compositional status", async () => {
     const manager = new TaskManager();
     const finalAdapter: HarnessAdapter = {

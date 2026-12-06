@@ -3,20 +3,54 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createDefaultEnnodiaCore, type EnnodiaCore } from "./core";
 import { errorMessage } from "./internal";
 import { createEnnodiaServer, TOOL_SETS, type ToolSet } from "./server";
+import { ENNODIA_VERSION } from "./version";
 
 const SHUTDOWN_DEADLINE_MS = 5_000;
-const core = createDefaultEnnodiaCore();
+const INSTALL_GUIDE = "https://ennodia.cherninlab.com/docs/install/";
 
-try {
-  const command = parseCommand(process.argv.slice(2));
-  await runMcp(core, command.tools);
-} catch (error) {
-  console.error(errorMessage(error));
-  await core.shutdown({ deadlineMs: SHUTDOWN_DEADLINE_MS });
-  process.exit(1);
+// A person who runs the command by hand gets an answer, not a silent server
+// that waits on standard input.
+const info = infoRequest(process.argv.slice(2));
+if (info === "version") {
+  console.log(`ennodia ${ENNODIA_VERSION}`);
+} else if (info === "help") {
+  console.log(usage());
+} else {
+  const core = createDefaultEnnodiaCore();
+  try {
+    const command = parseCommand(process.argv.slice(2));
+    await runMcp(core, command.tools);
+  } catch (error) {
+    console.error(errorMessage(error));
+    await core.shutdown({ deadlineMs: SHUTDOWN_DEADLINE_MS });
+    process.exit(1);
+  }
 }
 
 type CliCommand = { kind: "mcp"; tools: ToolSet };
+
+function infoRequest(args: string[]): "version" | "help" | undefined {
+  if (args.includes("--help") || args.includes("-h")) return "help";
+  if (args.includes("--version") || args.includes("-v")) return "version";
+  return undefined;
+}
+
+function usage(): string {
+  return [
+    `ennodia ${ENNODIA_VERSION}`,
+    "",
+    "Local Model Context Protocol (MCP) server. An MCP client starts it and",
+    "talks to it over standard input and output. It is not an interactive program.",
+    "",
+    "Usage: ennodia [--tools core|all]",
+    "",
+    `  --tools ${TOOL_SETS.join("|")}   Tool set to load. Default: core. ENNODIA_TOOLS sets the same.`,
+    "  --version, -v      Print the version.",
+    "  --help, -h         Print this text.",
+    "",
+    `Setup: ${INSTALL_GUIDE}`,
+  ].join("\n");
+}
 
 async function runMcp(core: EnnodiaCore, tools: ToolSet): Promise<void> {
   const server = createEnnodiaServer(core, { tools });

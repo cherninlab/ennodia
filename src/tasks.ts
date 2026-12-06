@@ -197,6 +197,51 @@ const STARTUP_CONFLICT_WINDOW_MS = 10_000;
 const MAX_STARTUP_RESTARTS = 3;
 const STARTUP_RESTART_DELAY_MS = 500;
 
+/** The text a caller reads as a finished task's answer. A CLI writes tool
+ * logs and progress to stderr, so stderr stands in only when stdout is empty. */
+export function taskAnswerText(task: Pick<TaskView, "finalMessage" | "stdout" | "stderr">): string {
+  return task.finalMessage?.trim() || task.stdout.trim() || task.stderr.trim();
+}
+
+// Linux caps one argument at 32 pages (MAX_ARG_STRLEN), terminator included.
+const LINUX_MAX_ARGUMENT_BYTES = 131_072;
+// macOS caps arguments plus environment at ARG_MAX. Keep a margin for the
+// pointer tables the kernel adds.
+const DARWIN_MAX_ARGUMENTS_AND_ENVIRONMENT_BYTES = 1_048_576 - 16_384;
+// CreateProcess takes one command line of at most 32,767 characters.
+const WINDOWS_MAX_COMMAND_LINE_CHARS = 32_000;
+
+/** Why the operating system would refuse to start this command, if it would.
+ * Every adapter passes the prompt as one argument, so a long prompt hits a
+ * limit that the system reports only as "argument list too long". */
+export function argumentLimitProblem(
+  cmd: string[],
+  env: Record<string, string | undefined>,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const bytes = (text: string) => Buffer.byteLength(text, "utf8");
+  const advice = "Put the long material in a file under the working directory and name that file in the prompt.";
+  const largest = cmd.reduce((most, arg) => Math.max(most, bytes(arg)), 0);
+  if (platform === "linux" && largest >= LINUX_MAX_ARGUMENT_BYTES) {
+    return `The prompt is too large to start the agent: ${largest} bytes in one command argument, and Linux allows ${LINUX_MAX_ARGUMENT_BYTES - 1}. ${advice}`;
+  }
+  if (platform === "win32") {
+    // Each argument is quoted and separated when the command line is built.
+    const chars = cmd.reduce((total, arg) => total + arg.length + 3, 0);
+    if (chars > WINDOWS_MAX_COMMAND_LINE_CHARS) {
+      return `The prompt is too large to start the agent: the command line is ${chars} characters, and Windows allows about ${WINDOWS_MAX_COMMAND_LINE_CHARS}. ${advice}`;
+    }
+  }
+  if (platform === "darwin") {
+    const total = cmd.reduce((sum, arg) => sum + bytes(arg) + 1, 0) +
+      Object.entries(env).reduce((sum, [key, value]) => value === undefined ? sum : sum + bytes(key) + bytes(value) + 2, 0);
+    if (total > DARWIN_MAX_ARGUMENTS_AND_ENVIRONMENT_BYTES) {
+      return `The prompt is too large to start the agent: arguments and environment are ${total} bytes, and macOS allows about ${DARWIN_MAX_ARGUMENTS_AND_ENVIRONMENT_BYTES}. ${advice}`;
+    }
+  }
+  return undefined;
+}
+
 export class TaskManager {
   private readonly tasks = new Map<string, InternalTask>();
   private readonly drainTimeoutMs: number;
@@ -418,6 +463,8 @@ ${noticeLines.join("\n")}
         stderr: "pipe",
         detached: process.platform !== "win32",
       };
+      const limitProblem = argumentLimitProblem(spawnInput.cmd, spawnInput.env);
+      if (limitProblem) throw new Error(limitProblem);
       child = this.spawn(spawnInput);
     } catch (error) {
       cleanupFailedStartArtifacts(

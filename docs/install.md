@@ -42,6 +42,7 @@ npx -y ennodia
 `npx` downloads the executable for the user's platform.
 The executable includes its runtime, dependencies, and bundled skills.
 Keep npm optional dependencies enabled so npm can select the platform package.
+Run `npx -y ennodia --version` to print the installed version without starting a server.
 
 For installation without npm, download the matching executable from [GitHub Releases](https://github.com/cherninlab/ennodia/releases).
 Verify it against the release's `SHA256SUMS` file.
