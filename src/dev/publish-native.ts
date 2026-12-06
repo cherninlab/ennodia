@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NATIVE_TARGETS, nativeOutput, nativePackageName, root } from "./native";
+import { waitForPublicPackages } from "./npm-availability";
 
 const { values } = parseArgs({ args: process.argv.slice(2), options: { "dry-run": { type: "boolean", default: false }, tag: { type: "string", default: "next" } }, strict: true });
 const { version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
@@ -23,25 +24,7 @@ for (const { id } of NATIVE_TARGETS) {
   else await run(["npm", "publish", archive, "--provenance", "--tag", values.tag!]);
 }
 
-// Core's optional dependencies must be downloadable before its latest tag moves.
+// Core's optional dependencies must be downloadable before core is published.
 if (!values["dry-run"]) {
-  for (let attempt = 1; attempt <= 36; attempt++) {
-    const available = await Promise.all(NATIVE_TARGETS.map(async ({ id }) => {
-      const name = nativePackageName(id);
-      const base = `https://registry.npmjs.org/${encodeURIComponent(name)}`;
-      try {
-        const response = await fetch(`${base}/${version}`, { signal: AbortSignal.timeout(10_000) });
-        if (!response.ok) return false;
-        const metadata = await response.json() as { version: string; dist: { tarball: string } };
-        return metadata.version === version && (await fetch(metadata.dist.tarball, { method: "HEAD", signal: AbortSignal.timeout(10_000) })).ok;
-      } catch { return false; }
-    }));
-    if (available.every(Boolean)) {
-      console.log(`All ${available.length} native packages are publicly downloadable.`);
-      break;
-    }
-    if (attempt === 36) throw new Error("Native packages are not all public. Retry publication before publishing core.");
-    console.log(`Waiting for native packages: ${available.filter(Boolean).length}/${available.length} available (${attempt}/36).`);
-    await Bun.sleep(10_000);
-  }
+  await waitForPublicPackages(NATIVE_TARGETS.map(({ id }) => ({ name: nativePackageName(id), version })));
 }

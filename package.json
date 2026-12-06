@@ -99,7 +99,8 @@
     "mobile:verify": "cd apps/mobile && flutter analyze && flutter test",
     "native:build": "bun run src/dev/native.ts",
     "native:smoke": "bun run src/dev/native-smoke.ts",
-    "native:publish": "bun run src/dev/publish-native.ts"
+    "native:publish": "bun run src/dev/publish-native.ts",
+    "npm:wait": "bun run src/dev/wait-npm.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
