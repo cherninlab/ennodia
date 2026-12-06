@@ -918,6 +918,27 @@ export function sanitizedDiscoveryPath(envPath = process.env.PATH ?? ""): string
     .join(delimiter);
 }
 
+/** Environment for every process Ennodia starts: version probes, sign-in
+ * checks, updaters and workers. An agent resolves `git`, `node` and its other
+ * tools by name, so it must not inherit the local bin directories that
+ * npm/npx put first on PATH. */
+export function childEnvironment(
+  extra: Record<string, string | undefined> = {},
+  env: Record<string, string | undefined> = process.env,
+): Record<string, string | undefined> {
+  const result: Record<string, string | undefined> = { ...env };
+  // Windows matches the variable name without regard to case. Clean each
+  // spelling in place; adding a second key would leave the choice to the OS.
+  const windows = process.platform === "win32";
+  for (const key of Object.keys(result)) {
+    const value = result[key];
+    if ((key === "PATH" || (windows && key.toUpperCase() === "PATH")) && typeof value === "string") {
+      result[key] = sanitizedDiscoveryPath(value);
+    }
+  }
+  return { ...result, ...extra };
+}
+
 export function findHarnessAdapter(id: string): HarnessAdapter | undefined {
   return harnessAdapters.find((adapter) => adapter.id === id);
 }
@@ -989,6 +1010,7 @@ async function capture(
 ): Promise<CaptureResult> {
   const child = Bun.spawn({
     cmd: [command, ...args],
+    env: childEnvironment(),
     stdout: "pipe",
     stderr: "pipe",
     detached: process.platform !== "win32",
@@ -1030,7 +1052,7 @@ async function capture(
   }
 }
 
-function toGoDuration(timeoutMs = 5 * 60 * 1000): string {
+function toGoDuration(timeoutMs = DEFAULT_TASK_TIMEOUT_MS): string {
   const seconds = Math.max(1, Math.ceil(timeoutMs / 1000));
   return `${seconds}s`;
 }

@@ -1150,6 +1150,51 @@ describe("TaskManager", () => {
     expect(result.status).toBe("succeeded");
     expect(result.usage?.tokensUsed).toBe(42586);
   });
+
+  it("tells Antigravity the limit Ennodia enforces when the caller sets no timeout", async () => {
+    const adapter = harnessAdapters.find((candidate) => candidate.id === "antigravity")!;
+    let argv: string[] = [];
+    const manager = new TaskManager({
+      spawn: (input) => {
+        argv = input.cmd;
+        return Bun.spawn({ ...input, cmd: ["/bin/sh", "-c", "printf done"] });
+      },
+    });
+
+    const { task } = manager.start(adapter, { ...echoDiscovery, id: adapter.id, name: adapter.name }, {
+      prompt: "hello",
+    });
+    await waitForTask(manager, task.id);
+
+    expect(task.timeoutSource).toBe("task-manager-default");
+    expect(task.timeoutMs).toBe(600_000);
+    expect(argv[argv.indexOf("--print-timeout") + 1]).toBe("600s");
+  });
+
+  it("starts workers without the local bin directories that npm puts on PATH", async () => {
+    const original = process.env.PATH;
+    const pathAdapter: HarnessAdapter = {
+      ...echoAdapter,
+      buildCommand: (commandPath) => ({ command: commandPath, args: ["-c", 'printf "%s" "$PATH"'] }),
+    };
+    const manager = new TaskManager();
+    process.env.PATH = `/work/project/node_modules/.bin:/work/node_modules/.bin:relative/bin:${original ?? "/usr/bin:/bin"}`;
+
+    try {
+      const { task } = manager.start(pathAdapter, echoDiscovery, { prompt: "hello", timeoutMs: 5_000 });
+      const result = await waitForTask(manager, task.id);
+      const entries = result.stdout.split(":");
+
+      expect(result.status).toBe("succeeded");
+      expect(entries.length).toBeGreaterThan(0);
+      expect(entries.some((entry) => entry.includes("node_modules/.bin"))).toBe(false);
+      expect(entries).not.toContain("relative/bin");
+      expect(entries).toContain("/usr/bin");
+    } finally {
+      if (original === undefined) delete process.env.PATH;
+      else process.env.PATH = original;
+    }
+  });
 });
 
 const echoAdapter: HarnessAdapter = {

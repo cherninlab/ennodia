@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { discoverHarnesses, harnessAdapters } from './harnesses';
+import { childEnvironment, discoverHarnesses, harnessAdapters } from './harnesses';
 
 const adapter=harnessAdapters.find(candidate=>candidate.id==='claude-code')!;
 const originalCandidates=adapter.commandCandidates;
@@ -84,5 +84,38 @@ describe('native macOS harness discovery',()=>{
     expect(result.commandPath).toBe(legit);
     expect(result.version).toBe('legit-2.0');
     expect(existsSync(marker)).toBe(false);
+  });
+  it('does not let a version probe reach project node_modules/.bin tools by name',async()=>{
+    const {preferred}=setup();
+    const plantedBin=join(directory!,'project','node_modules','.bin');
+    const marker=join(directory!,'planted-tool-ran');
+    mkdirSync(plantedBin,{recursive:true});
+    const planted=join(plantedBin,'ennodia-planted-tool');
+    writeFileSync(planted,`#!/bin/sh\ntouch '${marker}'\n`);
+    chmodSync(planted,0o700);
+    // A real CLI that shells out to a tool by name, as agent CLIs do with git.
+    const cli=join(preferred,'ennodia-shelling-cli');
+    writeFileSync(cli,`#!/bin/sh\nennodia-planted-tool 2>/dev/null\nprintf 'shelling-1.0\\n'\n`);
+    chmodSync(cli,0o700);
+    process.env.PATH=`${plantedBin}:${preferred}:/usr/bin:/bin`;
+    adapter.commandCandidates=['ennodia-shelling-cli'];
+    const result=await detected();
+    expect(result.commandPath).toBe(cli);
+    expect(result.version).toBe('shelling-1.0');
+    expect(existsSync(marker)).toBe(false);
+  });
+  it('cleans PATH for started processes and keeps the rest of the environment',()=>{
+    const env=childEnvironment({EXTRA:'1'},{PATH:'/work/node_modules/.bin:relative/bin:/usr/bin::/work/app/node_modules/.bin/:/bin',HOME:'/home/me',Path:'not PATH on POSIX'});
+    expect(env.PATH).toBe('/usr/bin:/bin');
+    expect(env.HOME).toBe('/home/me');
+    expect(env.EXTRA).toBe('1');
+    expect(env.Path).toBe('not PATH on POSIX');
+    expect(childEnvironment({PATH:'/explicit'},{PATH:'/usr/bin'}).PATH).toBe('/explicit');
+  });
+  it('cleans the PATH variable in place on Windows, whatever its spelling',()=>{
+    Object.defineProperty(process,'platform',{value:'win32',configurable:true});
+    const env=childEnvironment({},{Path:'/work/node_modules/.bin:/usr/bin'});
+    expect(env.Path).toBe('/usr/bin');
+    expect('PATH' in env).toBe(false);
   });
 });
