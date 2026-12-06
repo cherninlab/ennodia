@@ -37,8 +37,8 @@ export type HarnessRunInput = {
   skills?: Skill[];
   /** Run the task against an ephemeral isolated copy of cwd instead of cwd
    * itself, so concurrent tasks sharing a cwd cannot clobber each other's
-   * file writes. TaskManager refuses symbolic links in the copied tree and
-   * deletes the copy when the task becomes terminal. */
+   * file writes. TaskManager keeps safe in-tree symbolic links, refuses links
+   * that escape cwd, and deletes the copy when the task becomes terminal. */
   isolateCwd?: boolean;
   /** Ennodia's limits and notes for the worker, set only for adapters that
    * declare systemNotices. Other adapters get them after the prompt. */
