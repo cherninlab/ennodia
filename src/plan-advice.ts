@@ -20,7 +20,7 @@ import {
   type BudgetLimits,
 } from "./budget";
 import type { HarnessAdapter, HarnessDiscovery } from "./harnesses";
-import { errorMessage, preview, tailItems } from "./internal";
+import { errorMessage, preview, tailItems, trimEventMessage, truncate } from "./internal";
 import { TaskManager, type TaskView } from "./tasks";
 
 export type PlanAdviceStatus =
@@ -135,6 +135,12 @@ type InternalPlanAdvice = {
 
 const DEFAULT_MAX_ADVICE = 100;
 const DEFAULT_ADVISOR_TIMEOUT_MS = 5 * 60 * 1_000;
+// A rejected proposal of junk can produce thousands of issues, and a failed
+// Advisor can write megabytes to stderr. Views keep the first issues and the
+// end of stderr, where the error usually is.
+const MAX_ISSUES = 20;
+const MAX_ISSUE_MESSAGE_CHARS = 1_000;
+const MAX_FAILURE_DETAIL_CHARS = 2_000;
 const DEFAULT_MAX_EVENTS = 100;
 const DEFAULT_SHUTDOWN_DEADLINE_MS = 5_000;
 
@@ -268,6 +274,15 @@ export class PlanAdviceManager {
 
   cancel(id: string): PlanAdviceView {
     const record = this.require(id);
+    // A ready plan can still be executed, so cancelling withdraws it.
+    if (record.status === "ready") {
+      record.status = "cancelled";
+      this.pushEvent(record, {
+        type: "cancelled",
+        message: "Plan advice withdrawn. The plan can no longer be executed.",
+      });
+      return this.toView(record);
+    }
     if (isTerminal(record.status)) {
       return this.toView(record);
     }
@@ -300,6 +315,9 @@ export class PlanAdviceManager {
     const record = this.require(id);
     if (record.status === "consumed") {
       throw new Error(`Plan advice has already been executed: ${id}.`);
+    }
+    if (record.status === "cancelled" && record.planDigest) {
+      throw new Error(`Plan advice was withdrawn: ${id}.`);
     }
     if (record.status !== "ready" || !record.proposal || !record.planDigest) {
       throw new Error(`Plan advice is not ready for execution: ${id}.`);
@@ -449,11 +467,17 @@ export class PlanAdviceManager {
     issues: PlanAdviceIssue[] | AdvisorPlanIssue[],
   ): void {
     record.status = "invalid";
-    record.issues = issues.map((issue) => ({ ...issue }));
+    record.issues = issues.slice(0, MAX_ISSUES).map((issue) => ({
+      ...issue,
+      path: issue.path.slice(0, 20),
+      message: truncate(issue.message, MAX_ISSUE_MESSAGE_CHARS),
+    }));
     record.endedAtMs = Date.now();
     this.pushEvent(record, {
       type: "plan-invalid",
-      message: `Plan Advisor response was rejected with ${issues.length} issue(s).`,
+      message: issues.length > MAX_ISSUES
+        ? `Plan Advisor response was rejected with ${issues.length} issue(s). The first ${MAX_ISSUES} are listed.`
+        : `Plan Advisor response was rejected with ${issues.length} issue(s).`,
     });
   }
 
@@ -529,7 +553,11 @@ export class PlanAdviceManager {
     record: InternalPlanAdvice,
     event: Omit<PlanAdviceEvent, "at">,
   ): void {
-    record.events.push({ at: new Date().toISOString(), ...event });
+    record.events.push({
+      at: new Date().toISOString(),
+      ...event,
+      message: event.message === undefined ? undefined : trimEventMessage(event.message),
+    });
     record.updatedAtMs = Date.now();
   }
 
@@ -573,9 +601,12 @@ function taskFailureMessage(task: TaskView | undefined): string {
     return "Plan Advisor task disappeared before its result was collected.";
   }
   const detail = task.stderr.trim();
-  return detail
-    ? `Plan Advisor task ${task.status}: ${detail}`
-    : `Plan Advisor task ${task.status}.`;
+  if (!detail) {
+    return `Plan Advisor task ${task.status}.`;
+  }
+  return detail.length > MAX_FAILURE_DETAIL_CHARS
+    ? `Plan Advisor task ${task.status}: ...${detail.slice(-MAX_FAILURE_DETAIL_CHARS)}`
+    : `Plan Advisor task ${task.status}: ${detail}`;
 }
 
 function forceAdapterCwd(

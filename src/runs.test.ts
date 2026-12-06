@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { basename } from "node:path";
 import { CompareManager, type CompareView } from "./compare";
 import type { HarnessAdapter, HarnessDiscovery } from "./harnesses";
 import { planRoute } from "./planner";
@@ -29,6 +30,59 @@ describe("RunManager", () => {
     expect(result?.status).toBe("succeeded");
     expect(result?.finalAnswer?.split("\n\n<ennodia-execution-notice>")[0]).toBe("agent-a:evidence");
     expect(result?.events).toEqual([]);
+  });
+
+  it("auto mode starts the three top-ranked agents and compares their answers", async () => {
+    const fixture = createFixture(["agent-a", "agent-b", "agent-c", "agent-d"].map((id) => echoDiscovery(id, id)));
+    try {
+      const auto = await fixture.manager.start({ prompt: "What does this function return?", timeoutMs: 5_000 });
+      expect(auto.mode).toBe("auto");
+      expect(auto.selectedHarnessIds).toEqual(["agent-a", "agent-b", "agent-c"]);
+      const result = await waitForRun(fixture.manager, auto.id);
+      expect(result.status).toBe("succeeded");
+      expect(result.taskIds).toHaveLength(3);
+      expect(result.compareId).toBeDefined();
+
+      const single = await fixture.manager.start({ prompt: "What does this function return?", mode: "single", timeoutMs: 5_000 });
+      expect(single.selectedHarnessIds).toEqual(["agent-a"]);
+      const all = await fixture.manager.start({ prompt: "What does this function return?", mode: "parallel", compare: false, timeoutMs: 5_000 });
+      expect(all.selectedHarnessIds).toHaveLength(4);
+      await waitForRun(fixture.manager, single.id);
+      await waitForRun(fixture.manager, all.id);
+    } finally {
+      await fixture.manager.shutdown();
+      await fixture.taskManager.shutdown();
+    }
+  });
+
+  it("routes on the caller's prompt, while the worker still receives the pragmatic contract", async () => {
+    const routed: string[] = [];
+    const taskManager = new TaskManager();
+    const manager = new RunManager({
+      taskManager,
+      compareManager: new CompareManager(taskManager, async () => ({ adapter: compareAdapter, discovery: compareDiscovery })),
+      discoverHarnesses: async () => [echoDiscovery("agent-a", "Agent A")],
+      findHarnessAdapter: () => echoAdapter("agent-a", "Agent A"),
+      planRoute: (prompt, harnesses, options) => {
+        routed.push(prompt);
+        return planRoute(prompt, harnesses, options);
+      },
+    });
+    try {
+      const started = await manager.start({
+        prompt: "Summarize the latest research.",
+        harnessId: "agent-a",
+        compare: false,
+        timeoutMs: 5_000,
+        pragmatic: { recipe: "investigate", acceptanceCriteria: "Cite every test file you read." },
+      });
+      expect(routed).toEqual(["Summarize the latest research."]);
+      const result = await waitForRun(manager, started.id);
+      expect(result.finalAnswer).toContain("<ennodia-pragmatic-worker-contract>");
+    } finally {
+      await manager.shutdown();
+      await taskManager.shutdown();
+    }
   });
 
   it("runs one task and returns its output without Compare", async () => {
@@ -232,6 +286,7 @@ describe("RunManager", () => {
   });
 
   it("returns a candidate the Result Advisor chose, unchanged, after its reason", async () => {
+   for (const seenInPart of [false, true]) {
     const taskManager = new TaskManager();
     let view: CompareView | undefined;
     const compareManager = {
@@ -268,6 +323,7 @@ describe("RunManager", () => {
               status: "unverified",
             }],
             chosenSourceId: candidates[1]!.id,
+            ...(seenInPart ? { chosenSourceSeenInPart: true } : {}),
             taskId: "advisor-task",
           },
           events: [],
@@ -304,10 +360,64 @@ describe("RunManager", () => {
     expect(result.status).toBe("succeeded");
     const chosen = view!.candidates[1]!.content;
     expect(chosen.length).toBeGreaterThan(0);
-    expect(result.finalAnswer).toBe(`Agent B's file is complete.\n\nChosen answer from Agent B, unchanged:\n\n${chosen}`);
+    const intro = seenInPart
+      ? "Chosen answer from Agent B, unchanged. The Result Advisor read only part of it, because it was long:"
+      : "Chosen answer from Agent B, unchanged:";
+    expect(result.finalAnswer).toBe(`Agent B's file is complete.\n\n${intro}\n\n${chosen}`);
     expect(result.keepInMind).toEqual(view!.advisor!.keepInMind);
     expect(manager.get(started.id, { maxAnswerChars: 0 })?.keepInMind)
       .toEqual(result.keepInMind);
+   }
+  });
+
+  it("skips Compare when maxOutputChars is 0 and returns each worker's output", async () => {
+    const fixture = createFixture([echoDiscovery("agent-a", "Agent A"), echoDiscovery("agent-b", "Agent B")]);
+
+    await expect(fixture.manager.start({ prompt: "Compare these.", mode: "parallel", compare: true, maxOutputChars: 0 }))
+      .rejects.toThrow("maxOutputChars 0 passes none to Compare");
+    expect(fixture.taskManager.list()).toHaveLength(0);
+
+    const started = await fixture.manager.start({ prompt: "Compare these.", mode: "parallel", maxOutputChars: 0, timeoutMs: 5_000 });
+    expect(started.budget.estimate.comparePlanned).toBe(false);
+    const result = await waitForRun(fixture.manager, started.id);
+
+    expect(result.status).toBe("succeeded");
+    expect(result.compareId).toBeUndefined();
+    expect(result.finalAnswer).toContain("## Agent A");
+    expect(result.finalAnswer).toContain("## Agent B");
+    expect(result.events.find((event) => event.type === "compare-skipped")?.message).toContain("maxOutputChars is 0");
+  });
+
+  it("runs the Judge and Advisor in a temporary directory, not the workers' cwd", async () => {
+    const fixture = createFixture([echoDiscovery("agent-a", "Agent A"), echoDiscovery("agent-b", "Agent B")]);
+    const started = await fixture.manager.start({
+      prompt: "Compare these.", mode: "parallel", compare: true, cwd: process.cwd(), timeoutMs: 5_000,
+    });
+    const result = await waitForRun(fixture.manager, started.id);
+    const compare = fixture.compareManager.get(result.compareId ?? "");
+    const judgeCwd = fixture.taskManager.get(compare?.judgeTaskId ?? "")?.cwd ?? "";
+
+    expect(result.status).toBe("succeeded");
+    expect(basename(judgeCwd)).toStartWith("ennodia-compare-");
+    expect(judgeCwd).not.toBe(process.cwd());
+  });
+
+  it("reports why Compare failed", async () => {
+    const fixture = createFixture([echoDiscovery("agent-a", "Agent A"), echoDiscovery("agent-b", "Agent B")], {
+      compareAdapter: {
+        ...compareAdapter,
+        buildCommand: (commandPath, input) => ({
+          command: commandPath,
+          args: ["-c", "if printf '%s' \"$1\" | grep -q ENNODIA_COMPARE_JUDGE; then printf '{}'; else exit 3; fi", "compare-agent", input.prompt],
+        }),
+      },
+    });
+    const started = await fixture.manager.start({ prompt: "Compare these.", mode: "parallel", compare: true, timeoutMs: 5_000 });
+    const result = await waitForRun(fixture.manager, started.id);
+
+    expect(result.status).toBe("failed");
+    expect(result.error).toContain("Compare ended with status failed: Result Advisor task ended with status failed.");
+    expect(result.error).toContain("worker outputs are still available");
   });
 
   it("rejects conflicting Result Advisor aliases before starting child tasks", async () => {
@@ -679,6 +789,8 @@ function createFixture(discoveries: HarnessDiscovery[], options: {
     [
       echoAdapter("agent-a", "Agent A"),
       echoAdapter("agent-b", "Agent B"),
+      echoAdapter("agent-c", "Agent C"),
+      echoAdapter("agent-d", "Agent D"),
       failingAdapter,
       slowAdapter,
     ].map((adapter) => [adapter.id, adapter]),

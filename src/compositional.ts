@@ -172,6 +172,7 @@ export function resolveCompositionalSlices(
   ) => RoutePlan,
   batchSkillIds: string[] = [],
 ): ResolvedCompositionalSlice[] {
+  const ids = sliceIds(slices);
   return slices.map((slice, index) => {
     const plan = planRoute(slice.prompt, harnesses, {
       category: slice.category,
@@ -184,7 +185,7 @@ export function resolveCompositionalSlices(
 
     return {
       index,
-      id: slice.id ?? `slice-${index + 1}`,
+      id: ids[index]!,
       title: slice.title,
       prompt: compositionalPrompt(originalPrompt, slice, index),
       category: slice.category,
@@ -195,6 +196,19 @@ export function resolveCompositionalSlices(
       ),
       plan,
     };
+  });
+}
+
+/** A slice without an ID gets slice-<position>. When a caller already used
+ * that ID for another slice, the generated one gets a suffix instead. */
+function sliceIds(slices: CompositionalSliceInput[]): string[] {
+  const used = new Set(slices.flatMap((slice) => slice.id ? [slice.id] : []));
+  return slices.map((slice, index) => {
+    if (slice.id) return slice.id;
+    let id = `slice-${index + 1}`;
+    for (let suffix = 2; used.has(id); suffix++) id = `slice-${index + 1}-${suffix}`;
+    used.add(id);
+    return id;
   });
 }
 

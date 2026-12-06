@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -11,7 +12,7 @@ import type {
   HarnessUsage,
 } from "./harnesses";
 import { assertHarnessSettingsSupported, childEnvironment, DEFAULT_TASK_TIMEOUT_MS, inputGuidanceNotes, sanitizedDiscoveryPath, sessionContinuationHarnessIds, withInputGuidance } from "./harnesses";
-import { preview, tailItems } from "./internal";
+import { preview, tailItems, trimEventMessage } from "./internal";
 import { signalOwnedProcess } from "./process";
 import { HarnessReadinessError, readinessBlocked } from "./readiness";
 import {
@@ -189,7 +190,6 @@ const DEFAULT_DRAIN_TIMEOUT_MS = 1_000;
 const DEFAULT_SHUTDOWN_DEADLINE_MS = 5_000;
 const DEFAULT_MAX_TASKS = 200;
 const MAX_CAPTURE_CHARS = 200_000;
-const MAX_EVENT_MESSAGE_CHARS = 4_000;
 const MAX_EVENTS = 300;
 // A startup conflict shows up within moments of launch. Later failures are
 // not restarted, because the worker may have started real work.
@@ -1230,14 +1230,6 @@ function tail(text: string, maxChars: number): string {
   }
 
   return text.slice(text.length - maxChars);
-}
-
-function trimEventMessage(message: string): string {
-  if (message.length <= MAX_EVENT_MESSAGE_CHARS) {
-    return message;
-  }
-
-  return `${message.slice(0, MAX_EVENT_MESSAGE_CHARS)}...`;
 }
 
 const ISOLATION_ALWAYS_EXCLUDED = new Set(["node_modules", ".git"]);

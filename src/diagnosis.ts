@@ -264,7 +264,9 @@ function summaryLine(task: TaskView): string {
 }
 
 function outputPreview(task: TaskView): TaskOutputPreview | undefined {
-  const output = `${task.stdout.trim()}\n${task.stderr.trim()}`.trim();
+  // A structured stream is easier to read through its extracted text.
+  const text = task.finalMessage?.trim() || task.stdout.trim();
+  const output = `${text}\n${task.stderr.trim()}`.trim();
   if (!output) {
     return undefined;
   }

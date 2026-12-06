@@ -318,12 +318,46 @@ describe("harness adapters", () => {
       "review this repo",
       "--print-timeout",
       "13s",
+      "--output-format",
+      "stream-json",
       "--add-dir",
       "/tmp/ennodia-fixture",
       "--model",
       "gemini-3.7-flash-high",
     ]);
     expect(command?.stdin).toBeUndefined();
+  });
+
+  it("keeps the text Antigravity streamed when the turn ends without a result", () => {
+    const agy = harnessAdapters.find((a) => a.id === "antigravity")!;
+    const cid = "9ec58bfd-0000-4000-8000-000000000000";
+    const step = (fields: Record<string, unknown>) =>
+      JSON.stringify({ event: "step_update", step_update: { conversation_id: cid, ...fields } });
+    const streamed = [
+      JSON.stringify({ event: "init", conversation_id: cid, init: { cwd: "/tmp/x", tools: [] } }),
+      step({ step_index: 0, state: "DONE", step_type: "user_input" }),
+      step({ step_index: 1, state: "ACTIVE", step_type: "agent_response", text_delta: "Found two " }),
+      step({ step_index: 1, state: "DONE", step_type: "agent_response", text_delta: "issues so far." }),
+      step({ step_index: 2, state: "DONE", step_type: "tool", tool_name: "run_command", tool_info: { name: "run_command", output: "ok" } }),
+      step({ step_index: 3, state: "ACTIVE", step_type: "agent_response", text_delta: "Third: the cache key" }),
+    ].join("\n");
+
+    // Killed at the time limit: no result event, only streamed steps.
+    expect(agy.extractFinalMessage!(streamed)).toBe("Found two issues so far.\n\nThird: the cache key");
+    expect(agy.extractSessionId!(streamed)).toBe(cid);
+    expect(agy.failureReason!(streamed, "error: interrupted\n")).toBeUndefined();
+
+    // A result that is not SUCCESS fails the task, and its partial response is kept.
+    const interrupted = `${streamed}\n${JSON.stringify({ event: "result", result: { conversation_id: cid, status: "INTERRUPTED", response: "Found two issues so far.", error: "print timeout" } })}`;
+    expect(agy.failureReason!(interrupted, "")).toBe("print timeout");
+    expect(agy.extractFinalMessage!(interrupted)).toBe("Found two issues so far.");
+    const emptyError = `${streamed}\n${JSON.stringify({ event: "result", result: { conversation_id: cid, status: "ERROR", response: "" } })}`;
+    expect(agy.extractFinalMessage!(emptyError)).toBe("Found two issues so far.\n\nThird: the cache key");
+
+    // Step fields at the top level are read too, and plain text is left to the raw output.
+    expect(agy.extractFinalMessage!(JSON.stringify({ event: "step_update", step_type: "agent_response", text_delta: "flat" }))).toBe("flat");
+    expect(agy.extractFinalMessage!("plain text answer\n")).toBeUndefined();
+    expect(agy.readinessAnswer!("ENNODIA_READY_abc\n")).toBe("ENNODIA_READY_abc\n");
   });
 
   it("keeps every priority-list harness backed by a real adapter", () => {
@@ -455,6 +489,7 @@ describe("harness adapters", () => {
     ].join("\n");
     expect(agy.extractSessionId!(agyStream)).toBe(cid);
     expect(agy.extractFinalMessage!(agyStream)).toBe("MANGO-7429\n");
+    expect(agy.readinessAnswer!(agyStream)).toBe("MANGO-7429\n");
     expect(agy.extractUsage!(agyStream, "")).toEqual({ tokensUsed: 130, inputTokens: 120, cachedInputTokens: 80, outputTokens: 10 });
 
     for (const id of ["opencode", "kilo"]) {

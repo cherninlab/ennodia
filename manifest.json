@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.2",
   "name": "ennodia",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Connects the AI agents you use: your agent hands a task to another and gets the answer back",
   "author": {
     "name": "Cherninlab"
@@ -142,7 +142,7 @@
     {
       "name": "ennodia_run",
       "title": "Run Ennodia",
-      "description": "Start a high-level Ennodia orchestration. Set pragmatic for evidence-focused investigation or patch proposals with one or more independent workers. Use Plan Advisor for tailored model and skill assignments. Use this as the default entrypoint: it plans routing, starts one or more local harness tasks, optionally compares successful outputs, and returns a run ID. Runs usually take minutes; use ennodia_get_run with waitMs: 30000 and includeEvents: false until terminal, then consume and verify its answer. A wait timeout does not cancel or finish the run.",
+      "description": "Start a high-level Ennodia orchestration. Set pragmatic for evidence-focused investigation or patch proposals with one or more independent workers. Use Plan Advisor for tailored model and skill assignments. Use this as the default entrypoint: it plans routing, starts local harness tasks, compares successful outputs, and returns a run ID. By default it asks the three top-ranked agents and compares their answers; pass mode single or harnessId for one agent. Runs usually take minutes; use ennodia_get_run with waitMs: 30000 and includeEvents: false until terminal, then consume and verify its answer. A wait timeout does not cancel or finish the run.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -193,7 +193,7 @@
           },
           "mode": {
             "default": "auto",
-            "description": "auto follows the planner; single runs one selected harness; parallel runs all candidate harnesses.",
+            "description": "auto starts the three top-ranked runnable harnesses for the task and compares their answers (one harness when only one is runnable or for a native-audio probe); single runs one selected harness; parallel runs every candidate harness. Pass mode single or harnessId when one agent is enough.",
             "type": "string",
             "enum": [
               "auto",
@@ -203,7 +203,7 @@
           },
           "compare": {
             "default": "auto",
-            "description": "Whether to run the Judge + Result Advisor after tasks finish. auto compares when the planner sees value and at least two tasks produce output.",
+            "description": "Whether to run the Judge + Result Advisor after tasks finish. auto compares when two or more harnesses run and at least two produce output, except for a native-audio probe.",
             "anyOf": [
               {
                 "type": "string",
@@ -295,7 +295,7 @@
             "type": "string"
           },
           "maxOutputChars": {
-            "description": "Maximum characters from each successful task output to pass into the Judge + Result Advisor workflow. Use 0 to suppress candidate text.",
+            "description": "Maximum characters Compare keeps from each successful task output (default 80,000). Judge and Result Advisor prompts show at most 24,000 characters of each, keeping the start and end. Use 0 to skip Compare and return the worker outputs.",
             "type": "integer",
             "minimum": 0,
             "maximum": 200000

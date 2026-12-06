@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { harnessAdapters, type HarnessDiscovery } from "./harnesses";
-import { planRoute, renderPlanMermaid } from "./planner";
+import { AUTO_MODE_MAX_HARNESSES, planRoute, renderPlanMermaid } from "./planner";
+import { selectHarnessIds } from "./runs";
 
 const harnesses: HarnessDiscovery[] = [
   harness("claude-code"),
@@ -45,6 +46,43 @@ describe("planRoute", () => {
     expect(plan.parallelSuggested).toBe(true);
     expect(plan.compareSuggested).toBe(true);
     expect(renderPlanMermaid(plan)).toContain('compare["Compare outputs"]');
+  });
+
+  it("auto mode asks the three top-ranked agents for any prompt with several candidates", () => {
+    const plan = planRoute("What does this function return?", harnesses);
+    expect(AUTO_MODE_MAX_HARNESSES).toBe(3);
+    expect(plan.parallelSuggested).toBe(true);
+    expect(plan.compareSuggested).toBe(true);
+    expect(plan.reasons.join(" ")).toContain("first 3 candidates");
+    const mermaid = renderPlanMermaid(plan);
+    expect(mermaid).toContain('compare["Compare outputs"]');
+    expect(mermaid.match(/plan --> /g)).toHaveLength(3);
+
+    expect(selectHarnessIds(undefined, "auto", plan)).toEqual(plan.candidates.slice(0, 3));
+    expect(selectHarnessIds(undefined, "parallel", plan)).toEqual(plan.candidates);
+    expect(selectHarnessIds(undefined, "single", plan)).toEqual([plan.selected!]);
+    expect(selectHarnessIds("opencode", "auto", plan)).toEqual(["opencode"]);
+
+    const alone = planRoute("What does this function return?", [harness("codex")]);
+    expect(alone.parallelSuggested).toBe(false);
+    expect(alone.compareSuggested).toBe(false);
+    expect(selectHarnessIds(undefined, "auto", alone)).toEqual(["codex"]);
+  });
+
+  it("does not read 'sound' meaning valid as an audio task", () => {
+    const plan = planRoute("Judge whether this locking approach is sound.", harnesses);
+    expect(plan.parallelSuggested).toBe(true);
+    expect(plan.reasons.join(" ")).not.toContain("native audio");
+    expect(planRoute("Assess the sound files /tmp/a.mp3 and /tmp/b.mp3 by listening.", harnesses).selected).toBe("antigravity");
+  });
+
+  it("routes code-change requests to code agents even when they name images or mobile", () => {
+    for (const prompt of ["Fix the bug in image-resize.ts.", "Fix the failing unit test in the mobile reducer."]) {
+      const plan = planRoute(prompt, harnesses);
+      expect(plan.category).toBe("code");
+      expect(plan.selected).toBe("codex");
+    }
+    expect(planRoute("Fix the landing page header on mobile.", harnesses).category).toBe("browser");
   });
 
   it("filters out unavailable harnesses", () => {

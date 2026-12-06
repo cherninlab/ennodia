@@ -19,6 +19,7 @@ import {
 } from "./budget";
 import {
   CompareManager,
+  comparePromptResponseChars,
   type CompareManagerOptions,
   type CompareStartInput,
   type CompareView,
@@ -61,6 +62,7 @@ import {
   type RouteCategory,
 } from "./priority";
 import {
+  assertCompareHasOutput,
   RunManager,
   selectHarnessIds,
   shouldPlanCompare,
@@ -352,9 +354,9 @@ export class EnnodiaCore {
         planRoute: this.planRoute,
         getInstallation: () => this.getInstallation(),
         describeReadiness: this.readinessManager ? (h, state, model) => this.readinessManager!.describe(h, state, model) : undefined,
-        prepareHarnesses: async (harnesses, ids, input) => {
+        prepareHarnesses: async (harnesses, ids, input, comparePlanned) => {
           const routes = ids.map(harnessId => ({ harnessId, model: input.model }));
-          if (shouldPlanCompare(input.compare ?? "auto", this.planRoute(input.prompt, harnesses).compareSuggested, ids.length)) {
+          if (comparePlanned) {
             const judge = await this.resolveRunnableHarness(input.judgeHarnessId);
             const advisor = input.advisorHarnessId || input.synthesizerHarnessId ? await this.resolveRunnableHarness(input.advisorHarnessId ?? input.synthesizerHarnessId) : judge;
             routes.push({ harnessId: judge.adapter.id, model: input.judgeModel }, { harnessId: advisor.adapter.id, model: input.advisorModel ?? input.synthesizerModel });
@@ -675,9 +677,11 @@ export class EnnodiaCore {
   }
 
   async estimateRun(input: RunEstimateInput): Promise<RunEstimate> {
+    // Route on the caller's words, as ennodia_run does, then estimate the contract too.
+    const routingPrompt = input.prompt;
     input = preparePragmaticRun(input);
     const harnesses = await this.discoverHarnesses({ refresh: input.refresh });
-    const plan = this.planRoute(input.prompt, harnesses, {
+    const plan = this.planRoute(routingPrompt, harnesses, {
       category: input.category,
     });
     const selectedHarnessIds = selectHarnessIds(
@@ -687,6 +691,7 @@ export class EnnodiaCore {
     );
     this.assertHarnessesRunnable(selectedHarnessIds, harnesses);
     const compareMode = input.compare ?? "auto";
+    assertCompareHasOutput(compareMode, input.maxOutputChars);
 
     return {
       plan,
@@ -695,7 +700,8 @@ export class EnnodiaCore {
         estimateRunBudget({
           prompt: input.prompt,
           selectedHarnessIds,
-          comparePlanned: shouldPlanCompare(
+          // maxOutputChars 0 skips Compare, as ennodia_run does.
+          comparePlanned: input.maxOutputChars !== 0 && shouldPlanCompare(
             compareMode,
             plan.compareSuggested,
             selectedHarnessIds.length,
@@ -945,8 +951,9 @@ export class EnnodiaCore {
       estimateCompareBudget({
         prompt: compareInput.prompt,
         taskCandidateCount: compareInput.taskIds?.length ?? 0,
+        responseCandidateCount: compareInput.responses?.length ?? 0,
         responseCandidateChars: (compareInput.responses ?? []).reduce(
-          (total, response) => total + response.text.length,
+          (total, response) => total + comparePromptResponseChars(response),
           0,
         ),
         judgeHarnessId: judgeHarness.adapter.id,

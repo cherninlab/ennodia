@@ -21,6 +21,9 @@ export type PlanRouteOptions = {
   category?: RouteCategory;
 };
 
+/** Auto mode starts this many top-ranked candidates and compares their answers. */
+export const AUTO_MODE_MAX_HARNESSES = 3;
+
 export function planRoute(
   prompt: string,
   harnesses: HarnessDiscovery[],
@@ -30,7 +33,7 @@ export function planRoute(
   const runnable = harnesses.filter((harness) => harness.runnable && !readinessBlocked(harness.readiness));
   const runnableIds = new Set(runnable.map((harness) => harness.id));
   const reasons: string[] = [];
-  const audioInspectionSignals = /\bnative audio\b|\baudio listening\b|\blistening comparison\b|\blisten to\b[^.!?\n]{0,80}\b(audio|recordings?|files?|samples?)\b|\b(compare|assess|judge)\b[^.!?\n]{0,60}\b(audio|recordings?|voice|sound)\b/.test(lower);
+  const audioInspectionSignals = /\bnative audio\b|\baudio listening\b|\blistening comparison\b|\blisten to\b[^.!?\n]{0,80}\b(audio|recordings?|files?|samples?)\b|\b(compare|assess|judge)\b[^.!?\n]{0,60}\b(audio|recordings?|voice|sounds? (?:files?|samples?|clips?))\b/.test(lower);
   const requestedAction = lower.replace(/^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+|i\s+(?:want|need)\s+you\s+to\s+)?(?:please\s+)?/, "");
   const softwareMaintenance = /^(fix|implement|refactor|debug)\b|^write\b[^.!?\n]{0,40}\b(script|function|tests?)\b|^review (?:the )?(code|implementation)\b/.test(requestedAction);
   const nativeAudioProbe = !options.category && audioInspectionSignals && !softwareMaintenance;
@@ -59,6 +62,10 @@ export function planRoute(
   } else if (nativeAudioProbe) {
     category = "general";
     reasons.push("The task needs native audio inspection. Start with one capability probe; compare after native access is confirmed.");
+  } else if (softwareMaintenance && codeSignals) {
+    // "Fix the bug in image-resize.ts" is code work, not image work.
+    category = "code";
+    reasons.push("The prompt asks for a code change.");
   } else if (browserSignals) {
     category = "browser";
     reasons.push("The prompt mentions a website, UI, or rendered page.");
@@ -87,11 +94,13 @@ export function planRoute(
     reasons.push("Antigravity has an observed native-audio probe path. This is a probe candidate, not verified model access.");
   }
 
-  const complexSignals = /\b(audit|assess|compare|critique|evaluate|inspect|judge|multiple|parallel|review|several|tradeoff|best)\b/.test(
-    lower,
-  );
-  const parallelSuggested = !nativeAudioProbe && candidates.length > 1 && complexSignals;
+  // Auto mode asks several agents and compares their answers. A native-audio
+  // task first needs one probe to confirm that the route can hear the files.
+  const parallelSuggested = !nativeAudioProbe && candidates.length > 1;
   const compareSuggested = parallelSuggested;
+  if (parallelSuggested) {
+    reasons.push(`Auto mode starts the first ${Math.min(AUTO_MODE_MAX_HARNESSES, candidates.length)} candidates and compares their answers.`);
+  }
 
   return {
     ...(harnessAttention(harnesses.filter(h => h.runnable)).length ? { actionRequired: harnessAttention(harnesses.filter(h => h.runnable)) } : {}),
@@ -124,7 +133,7 @@ export function renderPlanMermaid(plan: RoutePlan): string {
   ];
 
   const selected = plan.parallelSuggested
-    ? plan.candidates
+    ? plan.candidates.slice(0, AUTO_MODE_MAX_HARNESSES)
     : plan.candidates.slice(0, 1);
 
   for (const id of selected) {

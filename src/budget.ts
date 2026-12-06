@@ -1,4 +1,4 @@
-import { MAX_PROMPT_CANDIDATE_CHARS } from "./compare";
+import { comparePromptLimit, MAX_PROMPT_ANALYSIS_CHARS, MAX_PROMPT_CANDIDATE_CHARS } from "./compare";
 import { findHarnessAdapter, withInputGuidance } from "./harnesses";
 
 export type BudgetLimits = {
@@ -52,6 +52,10 @@ export type EstimateTaskBatchBudgetInput = {
 export type EstimateCompareBudgetInput = {
   prompt: string;
   taskCandidateCount: number;
+  /** Number of response candidates. Each adds a JSON envelope to the prompts. */
+  responseCandidateCount?: number;
+  /** Characters the response candidates add: text, label, and metadata, each
+   * within its prompt cap (see comparePromptResponseChars). */
   responseCandidateChars: number;
   judgeHarnessId?: string;
   advisorHarnessId?: string;
@@ -65,6 +69,11 @@ export const DEFAULT_COMPARE_MAX_OUTPUT_CHARS = 80_000;
 const COMPARE_JUDGE_OVERHEAD_CHARS = 2_600;
 // Includes the recipient notes schema and evidence/uncertainty instructions.
 const COMPARE_ADVISOR_OVERHEAD_CHARS = 3_600;
+// JSON encoding escapes newlines, quotes, and backslashes in candidate text.
+const COMPARE_JSON_EXPANSION = 1.1;
+// Source ID, label, metadata, keys, and indentation of one task candidate,
+// and the marker of a clipped one.
+const COMPARE_CANDIDATE_ENVELOPE_CHARS = 360;
 const NATIVE_SKILL_PROMPT_OVERHEAD_CHARS = 220;
 // Reserve covers execution allowances and recipient notes guidance for workers.
 const EXECUTION_NOTICE_OVERHEAD_CHARS = 2_400;
@@ -86,6 +95,7 @@ export function estimateRunBudget(
     ? estimateCompareInputTokens({
       promptChars: input.prompt.length,
       candidateChars: selectedHarnessCount * maxOutputCharsPerCandidate,
+      candidateCount: selectedHarnessCount,
     })
     : 0;
 
@@ -104,7 +114,7 @@ export function estimateRunBudget(
       "Budgeting is a preflight input-token estimate, not a provider bill.",
       "Child-task estimates include the user prompt, applicable media input guidance, an execution notice reserve, and Ennodia skill pointer; harness system prompts, file reads, tool calls, and provider-side context are excluded and can make real usage higher.",
       "Output tokens, tool calls, cache behavior, and provider pricing are not known before a run starts.",
-      `Compare estimates cap each task candidate at ${MAX_PROMPT_CANDIDATE_CHARS} characters because that is the judge prompt truncation bound.`,
+      compareEstimateAssumption(),
       "Subscription quota checks use supported CLI/API surfaces only; Ennodia does not inspect private account pages or provider-private APIs.",
     ],
     subscriptionLimitChecks: selectedHarnessIds.map(subscriptionLimitCheck),
@@ -134,6 +144,7 @@ export function estimateTaskBatchBudget(
     ? estimateCompareInputTokens({
       promptChars: tasks.reduce((total, task) => total + task.prompt.length, 0),
       candidateChars: selectedHarnessCount * maxOutputCharsPerCandidate,
+      candidateCount: selectedHarnessCount,
     })
     : 0;
 
@@ -154,7 +165,7 @@ export function estimateTaskBatchBudget(
       "estimatedPromptTokensPerTask is the average across slices because slice prompts can differ.",
       "Child-task estimates include slice prompts, applicable media input guidance, an execution notice reserve, and Ennodia skill pointers; harness system prompts, file reads, tool calls, and provider-side context are excluded and can make real usage higher.",
       "Output tokens, tool calls, cache behavior, and provider pricing are not known before a run starts.",
-      `Compare estimates cap each task candidate at ${MAX_PROMPT_CANDIDATE_CHARS} characters because that is the judge prompt truncation bound.`,
+      compareEstimateAssumption(),
       "Subscription quota checks use supported CLI/API surfaces only; Ennodia does not inspect private account pages or provider-private APIs.",
     ],
     subscriptionLimitChecks: uniqueHarnessIds.map(subscriptionLimitCheck),
@@ -180,6 +191,7 @@ export function estimateCompareBudget(
   const estimatedCompareInputTokens = estimateCompareInputTokens({
     promptChars: input.prompt.length,
     candidateChars,
+    candidateCount: input.taskCandidateCount + (input.responseCandidateCount ?? 0),
   });
 
   return {
@@ -195,7 +207,8 @@ export function estimateCompareBudget(
     assumptions: [
       "Budgeting is a preflight input-token estimate, not a provider bill.",
       "Direct Compare starts one Judge task and one Result Advisor task.",
-      `Task candidates are estimated at the lower of maxOutputChars and ${MAX_PROMPT_CANDIDATE_CHARS} characters; direct response candidates use their provided text length.`,
+      `Task candidates are estimated at the lower of maxOutputChars and ${MAX_PROMPT_CANDIDATE_CHARS} characters. Response candidates count their text, label, and metadata, each up to its prompt cap.`,
+      compareEstimateAssumption(),
       "Output tokens, tool calls, cache behavior, and provider pricing are not known before a run starts.",
       "Subscription quota checks use supported CLI/API surfaces only; Ennodia does not inspect private account pages or provider-private APIs.",
     ],
@@ -241,17 +254,30 @@ export function checkBudgetLimits(
   };
 }
 
+/** Upper bound for the Judge and Advisor prompts. Each prompt is clipped to
+ * the platform limit, and the original prompt to a quarter of it. The Advisor
+ * prompt also carries the Judge analysis, up to its own cap. */
 function estimateCompareInputTokens(input: {
   promptChars: number;
   candidateChars: number;
+  candidateCount: number;
 }): number {
-  const judgeChars =
-    input.promptChars + input.candidateChars + COMPARE_JUDGE_OVERHEAD_CHARS + EXECUTION_NOTICE_OVERHEAD_CHARS;
-  const advisorChars =
-    input.promptChars + input.candidateChars + COMPARE_ADVISOR_OVERHEAD_CHARS + EXECUTION_NOTICE_OVERHEAD_CHARS;
+  const { maxSize } = comparePromptLimit();
+  const body = Math.min(input.promptChars, Math.floor(maxSize / 4)) +
+    Math.ceil(input.candidateChars * COMPARE_JSON_EXPANSION) +
+    input.candidateCount * COMPARE_CANDIDATE_ENVELOPE_CHARS;
+  const analysisChars = Math.min(MAX_PROMPT_ANALYSIS_CHARS, Math.floor(maxSize / 4));
+  const judgeChars = Math.min(maxSize, body + COMPARE_JUDGE_OVERHEAD_CHARS) + EXECUTION_NOTICE_OVERHEAD_CHARS;
+  const advisorChars = Math.min(maxSize, body + COMPARE_ADVISOR_OVERHEAD_CHARS + analysisChars) +
+    EXECUTION_NOTICE_OVERHEAD_CHARS;
 
   return estimateTokensFromChars(judgeChars) +
     estimateTokensFromChars(advisorChars);
+}
+
+function compareEstimateAssumption(): string {
+  const { maxSize, unit } = comparePromptLimit();
+  return `Compare estimates count each candidate at up to ${MAX_PROMPT_CANDIDATE_CHARS} characters, the most one prompt shows, plus 10% for JSON encoding. Each Judge or Advisor prompt is at most ${maxSize} ${unit}, and the Advisor estimate reserves up to ${MAX_PROMPT_ANALYSIS_CHARS} characters for the Judge analysis.`;
 }
 
 function resolveCompareAdvisorHarnessId(

@@ -137,6 +137,7 @@ describe("TaskManager", () => {
         expect(result.promptPreview).toBe(prompt.replace(/\s+/g, " "));
         expect(result.command).toEqual([
           "agy-fixture", "--sandbox", "--print", "<prompt>", "--print-timeout", "5s",
+          "--output-format", "stream-json",
         ]);
         const events = result.events.filter((event) => event.type === "input-guidance");
         if (prompt === mediaPrompt) {

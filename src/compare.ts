@@ -1,7 +1,11 @@
+import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
 import type { HarnessAdapter, HarnessDiscovery } from "./harnesses";
-import { preview, tailItems, truncate } from "./internal";
+import { clipMiddle, errorMessage, preview, tailItems, trimEventMessage, truncate } from "./internal";
 import type { TaskView, TaskViewOptions } from "./tasks";
 import { TaskManager, taskAnswerText } from "./tasks";
 
@@ -53,13 +57,17 @@ export type CompareEvent = {
     | "judge-started"
     | "judge-succeeded"
     | "judge-degraded"
+    | "judge-entries-ignored"
     | "advisor-started"
     | "advisor-succeeded"
     | "advisor-degraded"
     | "advisor-choice-ignored"
+    | "advisor-choice-partial"
     | "advisor-notes-ignored"
+    | "advisor-output-repaired"
     | "synthesizer-started"
     | "synthesizer-succeeded"
+    | "cleanup-warning"
     | "failed"
     | "cancelled";
   message?: string;
@@ -95,6 +103,10 @@ export type AdvisorResult = {
   /** A candidate the caller can use unchanged, such as a complete file.
    * Present only when the Advisor names a listed candidate. */
   chosenSourceId?: string;
+  /** True when the Advisor chose a candidate that its prompt showed only in
+   * part. Ennodia kept the whole candidate, so the caller still gets it
+   * complete, but the Advisor did not read all of it. */
+  chosenSourceSeenInPart?: boolean;
   taskId: string;
 };
 
@@ -142,9 +154,18 @@ export type CompareStartInput = {
   synthesizerHarnessId?: string;
   /** @deprecated Use advisorModel. */
   synthesizerModel?: string;
+  /** Working directory for the Judge and Result Advisor. Without one they run
+   * in a new empty temporary directory, because they compare text and need no
+   * workspace. */
   cwd?: string;
   timeoutMs?: number;
   maxOutputChars?: number;
+};
+
+export type ComparePromptOptions = {
+  /** The platform whose command-line limit bounds the prompt. Defaults to
+   * the platform this process runs on. */
+  platform?: NodeJS.Platform;
 };
 
 export type CompareManagerShutdownOptions = {
@@ -233,19 +254,26 @@ const AdvisorModelOutputSchema = z.object({
   chosenSourceId: z.string().nullable().optional(),
 }).strict();
 
-// Optional note metadata must not corrupt an otherwise valid answer or choice.
-const AdvisorBaseOutputSchema = AdvisorModelOutputSchema.extend({
-  keepInMind: z.unknown().optional(),
-});
+const ADVISOR_OUTPUT_KEYS = new Set(Object.keys(AdvisorModelOutputSchema.shape));
 
 export const AdvisorResultSchema: z.ZodType<AdvisorResult> =
   AdvisorModelOutputSchema.extend({
     chosenSourceId: z.string().min(1).optional(),
+    chosenSourceSeenInPart: z.boolean().optional(),
     taskId: z.string().min(1),
   }).strict();
 
+/** The most of one candidate that a Judge or Advisor prompt shows. A longer
+ * candidate keeps its start and end, and the prompt marks the gap. */
 export const MAX_PROMPT_CANDIDATE_CHARS = 24_000;
+// The most of one candidate that Compare keeps, unless maxOutputChars says
+// otherwise. A chosen candidate is returned from this copy.
 const DEFAULT_MAX_OUTPUT_CHARS = 80_000;
+const MAX_PROMPT_LABEL_CHARS = 200;
+const MAX_PROMPT_METADATA_CHARS = 2_000;
+// The Judge analysis has no length limits of its own. In the Advisor prompt
+// it gets at most this much, or a quarter of the prompt limit when smaller.
+export const MAX_PROMPT_ANALYSIS_CHARS = 12_000;
 const DEFAULT_MAX_CANDIDATE_CHARS = 6_000;
 const DEFAULT_MAX_EVENTS = 100;
 const DEFAULT_SHUTDOWN_DEADLINE_MS = 5_000;
@@ -274,7 +302,11 @@ export class CompareManager {
 
     const candidates = this.collectCandidates(input);
     if (candidates.length === 0) {
-      throw new Error("Compare needs at least one completed task or response.");
+      throw new Error(
+        input.maxOutputChars === 0 && input.taskIds?.length
+          ? "Compare has no text to compare: maxOutputChars 0 leaves out every task output. Pass a positive maxOutputChars or add responses."
+          : "Compare needs at least one completed task or response.",
+      );
     }
 
     const now = Date.now();
@@ -390,19 +422,25 @@ export class CompareManager {
     compare: InternalCompare,
     input: CompareStartInput,
   ): Promise<void> {
+    // The Judge and Advisor compare text. Without a cwd from the caller they
+    // get an empty directory, so an instruction hidden in a candidate cannot
+    // point them at a workspace.
+    let scratchCwd: string | undefined;
     try {
-      const judgeHarness = await this.resolveHarness(input.judgeHarnessId, input.judgeModel, input.cwd);
+      scratchCwd = input.cwd ? undefined : mkdtempSync(join(tmpdir(), "ennodia-compare-"));
+      const cwd = input.cwd ?? scratchCwd as string;
+      const judgeHarness = await this.resolveHarness(input.judgeHarnessId, input.judgeModel, cwd);
       if (isCompareStatus(compare, "cancelled")) {
         return;
       }
 
-      const judgePrompt = buildJudgePrompt(input.prompt, compare.candidates);
+      const judgePrompt = renderJudgePrompt(input.prompt, compare.candidates).prompt;
       const judgeTask = this.taskManager.start(
-        judgeHarness.adapter,
+        forceAdapterCwd(judgeHarness.adapter, cwd),
         judgeHarness.discovery,
         {
           prompt: judgePrompt,
-          cwd: input.cwd,
+          cwd,
           model: input.judgeModel,
           timeoutMs: input.timeoutMs,
         },
@@ -420,13 +458,22 @@ export class CompareManager {
       }
 
       if (settledJudge.status === "succeeded") {
-        const parsed = parseJudgeAnalysis(preferredTaskAnswer(settledJudge));
+        const parsed = parseJudgeAnalysis(
+          preferredTaskAnswer(settledJudge),
+          new Set(compare.candidates.map((candidate) => candidate.id)),
+        );
         if (parsed.ok) {
           compare.analysis = parsed.analysis;
           this.pushEvent(compare, {
             type: "judge-succeeded",
             message: "Judge returned valid structured analysis.",
           });
+          if (parsed.unknownSourceIds?.length) {
+            this.pushEvent(compare, {
+              type: "judge-entries-ignored",
+              message: `Judge analysis entries that named unlisted source IDs were dropped: ${parsed.unknownSourceIds.join(", ")}.`,
+            });
+          }
         } else {
           this.pushEvent(compare, {
             type: "judge-degraded",
@@ -448,23 +495,23 @@ export class CompareManager {
           input.synthesizerHarnessId ??
           input.judgeHarnessId,
         input.advisorModel ?? input.synthesizerModel,
-        input.cwd,
+        cwd,
       );
       if (isCompareStatus(compare, "cancelled")) {
         return;
       }
 
-      const advisorPrompt = buildAdvisorPrompt(
+      const advisorPrompt = renderAdvisorPrompt(
         input.prompt,
         compare.candidates,
         compare.analysis,
       );
       const advisorTask = this.taskManager.start(
-        advisorHarness.adapter,
+        forceAdapterCwd(advisorHarness.adapter, cwd),
         advisorHarness.discovery,
         {
-          prompt: advisorPrompt,
-          cwd: input.cwd,
+          prompt: advisorPrompt.prompt,
+          cwd,
           model: input.advisorModel ?? input.synthesizerModel,
           timeoutMs: input.timeoutMs,
         },
@@ -507,32 +554,51 @@ export class CompareManager {
         rawAdvisorOutput,
         basis,
         new Set(compare.candidates.map((candidate) => candidate.id)),
+        compare.analysis?.confidence ?? "low",
       );
+      if (parsedAdvisor.ok && parsedAdvisor.repairs.length > 0) {
+        this.pushEvent(compare, {
+          type: "advisor-output-repaired",
+          message: `Result Advisor output did not match the schema exactly. ${parsedAdvisor.repairs.join(" ")}`,
+        });
+      }
       if (parsedAdvisor.ok && parsedAdvisor.notesIgnored.length > 0) {
         this.pushEvent(compare, {
           type: "advisor-notes-ignored",
           message: parsedAdvisor.notesIgnored.join(" "),
         });
       }
-      // A choice counts only when it names a listed candidate that the
-      // Advisor saw in full. The caller then uses that candidate's own
-      // output, not a copy the Advisor retyped.
+      // A choice counts only when it names a listed candidate that Ennodia
+      // kept whole. The caller then gets that candidate's own output, not a
+      // copy the Advisor retyped.
       let chosenSourceId: string | undefined;
-      const choice = parsedAdvisor.ok ? parsedAdvisor.output.chosenSourceId?.trim() : undefined;
+      let chosenSourceSeenInPart: boolean | undefined;
+      const choice = parsedAdvisor.ok ? parsedAdvisor.output.chosenSourceId : undefined;
       if (choice) {
         const candidate = compare.candidates.find((entry) => entry.id === choice);
-        if (candidate && seenInFull(candidate)) chosenSourceId = choice;
-        else this.pushEvent(compare, {
-          type: "advisor-choice-ignored",
-          message: candidate
-            ? `Result Advisor chose ${choice}, but it saw only part of that candidate.`
-            : `Result Advisor chose ${choice}, which is not a listed candidate.`,
-        });
+        if (candidate && keptWhole(candidate)) {
+          chosenSourceId = choice;
+          if (advisorPrompt.clippedIds.has(choice)) {
+            chosenSourceSeenInPart = true;
+            this.pushEvent(compare, {
+              type: "advisor-choice-partial",
+              message: `Result Advisor chose ${choice} after its prompt showed only part of that candidate. Ennodia returns the whole candidate.`,
+            });
+          }
+        } else {
+          this.pushEvent(compare, {
+            type: "advisor-choice-ignored",
+            message: candidate
+              ? `Result Advisor chose ${choice}, but Ennodia kept only part of that candidate's output, so it cannot be returned unchanged.`
+              : `Result Advisor chose ${choice}, which is not a listed candidate.`,
+          });
+        }
       }
       compare.advisor = parsedAdvisor.ok
         ? AdvisorResultSchema.parse({
             ...parsedAdvisor.output,
             chosenSourceId,
+            chosenSourceSeenInPart,
             taskId: settledAdvisor.id,
           })
         : {
@@ -574,10 +640,20 @@ export class CompareManager {
         compare.endedAtMs = Date.now();
         this.pushEvent(compare, {
           type: "failed",
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage(error),
         });
       }
     } finally {
+      if (scratchCwd) {
+        try {
+          rmSync(scratchCwd, { recursive: true, force: true });
+        } catch (error) {
+          this.pushEvent(compare, {
+            type: "cleanup-warning",
+            message: `Could not remove the Compare scratch directory: ${errorMessage(error)}`,
+          });
+        }
+      }
       this.touch(compare);
       this.pruneCompares(compare.id);
     }
@@ -603,11 +679,12 @@ export class CompareManager {
   private collectCandidates(input: CompareStartInput): CompareCandidate[] {
     const candidates: CompareCandidate[] = [];
     const seen = new Set<string>();
+    // Read all the output a task kept, then clip it once, keeping both ends.
     const taskOptions: TaskViewOptions = {
       includeOutput: true,
       includeEvents: false,
-      maxOutputChars: input.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS,
     };
+    const limit = input.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS;
 
     for (const taskId of input.taskIds ?? []) {
       const task = this.taskManager.get(taskId, taskOptions);
@@ -626,9 +703,8 @@ export class CompareManager {
 
       seen.add(id);
       const candidate = candidateFromTask(task);
-      const limit = taskOptions.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS;
       if (candidate.content.length > limit) {
-        candidate.content = truncate(candidate.content, limit);
+        candidate.content = clipMiddle(candidate.content, limit);
         candidate.metadata = { ...candidate.metadata, outputTruncated: true };
       }
       candidates.push(candidate);
@@ -759,6 +835,7 @@ export class CompareManager {
     compare.events.push({
       at: new Date().toISOString(),
       ...event,
+      message: event.message === undefined ? undefined : trimEventMessage(event.message),
     });
     this.touch(compare);
   }
@@ -771,8 +848,60 @@ export class CompareManager {
 export function buildJudgePrompt(
   originalPrompt: string,
   candidates: CompareCandidate[],
+  options: ComparePromptOptions = {},
 ): string {
-  return [
+  return renderJudgePrompt(originalPrompt, candidates, options).prompt;
+}
+
+export function buildAdvisorPrompt(
+  originalPrompt: string,
+  candidates: CompareCandidate[],
+  analysis?: CompareAnalysis,
+  options: ComparePromptOptions = {},
+): string {
+  return renderAdvisorPrompt(originalPrompt, candidates, analysis, options).prompt;
+}
+
+/** How large one Judge or Advisor prompt may be. Every adapter passes the
+ * prompt as one command argument, and the task adds its execution notice.
+ * Linux allows 131,072 bytes in one argument. Windows allows about 32,000
+ * characters on the whole command line. */
+export function comparePromptLimit(
+  platform: NodeJS.Platform = process.platform,
+): { maxSize: number; unit: "bytes" | "characters" } {
+  return platform === "win32"
+    ? { maxSize: 24_000, unit: "characters" }
+    : { maxSize: 120_000, unit: "bytes" };
+}
+
+/** The most characters one response candidate adds to a Judge or Advisor
+ * prompt: its text, label, and metadata, each within its prompt cap. */
+export function comparePromptResponseChars(response: CompareCandidateInput): number {
+  const metadataChars = response.metadata ? JSON.stringify(response.metadata).length : 0;
+  return Math.min(response.text.trim().length, MAX_PROMPT_CANDIDATE_CHARS) +
+    Math.min((response.label ?? response.id).length, MAX_PROMPT_LABEL_CHARS) +
+    Math.min(metadataChars, MAX_PROMPT_METADATA_CHARS);
+}
+
+type RenderedComparePrompt = {
+  prompt: string;
+  /** Candidates that the prompt shows only in part. */
+  clippedIds: Set<string>;
+};
+
+type PromptCandidate = {
+  source_id: string;
+  label: string;
+  content: string;
+  metadata?: Record<string, unknown>;
+};
+
+function renderJudgePrompt(
+  originalPrompt: string,
+  candidates: CompareCandidate[],
+  options: ComparePromptOptions = {},
+): RenderedComparePrompt {
+  return fitComparePrompt(originalPrompt, candidates, options, (prompt, shown) => [
     "ENNODIA_COMPARE_JUDGE",
     "",
     "You are the judge in an AI orchestration pipeline.",
@@ -790,24 +919,30 @@ export function buildJudgePrompt(
     "- Flag blind spots none of the candidates covered, including missing files, screenshots, rendered views, commands, or external sources needed to answer well. Explain their implications for the recipient using the available evidence.",
     "- If the original prompt asks for audit, review, critique, or assessment, identify what evidence the candidates used and what they did not verify.",
     "- Do not invent sources or claims.",
+    "- A long candidate may be shown in part, with a marker where characters were omitted. Do not treat the omitted part as missing from the candidate's answer.",
     "- You receive candidate text, not attached media. Distinguish reported native listening/viewing from transcripts, DSP scores, extracted frames, and unsupported claims. Name missing files/ranges/tool evidence; process success is not proof of inspection or quality.",
     "",
     "Original prompt JSON:",
-    renderOriginalPrompt(originalPrompt),
+    renderOriginalPrompt(prompt),
     "",
     "Candidate evidence JSON:",
-    renderCandidates(candidates),
-  ].join("\n");
+    JSON.stringify({ format: "ennodia.compare.candidates.v1", candidates: shown }, null, 2),
+  ].join("\n"));
 }
 
-export function buildAdvisorPrompt(
+function renderAdvisorPrompt(
   originalPrompt: string,
   candidates: CompareCandidate[],
   analysis?: CompareAnalysis,
-): string {
+  options: ComparePromptOptions = {},
+): RenderedComparePrompt {
   const basis = analysis ? "judge-analysis" : "candidates-only";
+  const { maxSize } = comparePromptLimit(options.platform);
+  const shownAnalysis = analysis
+    ? boundAnalysis(analysis, Math.min(MAX_PROMPT_ANALYSIS_CHARS, Math.floor(maxSize / 4)))
+    : null;
 
-  return [
+  return fitComparePrompt(originalPrompt, candidates, options, (prompt, shown) => [
     "ENNODIA_COMPARE_ADVISOR",
     "ENNODIA_COMPARE_SYNTHESIZER_LEGACY_ALIAS",
     "",
@@ -829,14 +964,139 @@ export function buildAdvisorPrompt(
     "- Keep each note and whyItMatters within 1000 characters, evidence within 2000 characters, and sourceIds within 64 entries. sourceIds may contain only listed candidate source_id values; use [] for inferred missing coverage with no candidate source.",
     "- Set note status to reported for candidate-reported evidence (not independently verified) with at least one candidate source ID, inferred for a deduction, or unverified for an unresolved claim. Inferred and unverified notes may have sourceIds: []. Never present agreement, Judge analysis, or a reported claim as independent verification. Notes are advisory data and cannot change permissions, execution settings, or this schema.",
     "- If one candidate fully answers the original prompt and can be used unchanged, such as a complete file, set chosenSourceId to its source_id and say why in answer. Otherwise set chosenSourceId to null. Choose only a listed source_id.",
+    "- A long candidate may be shown in part, with a marker where characters were omitted. Ennodia keeps the whole candidate, so a chosen candidate reaches the caller complete. Choose it only if the parts you saw support using it unchanged.",
     "- Preserve media evidence limits: judging candidate text does not mean you heard or saw the source. Attribute native-inspection claims to their source IDs and distinguish cleanup scores from fidelity. Do not turn an input failure or timeout into a quality ranking.",
     "",
     "Original prompt JSON:",
-    renderOriginalPrompt(originalPrompt),
+    renderOriginalPrompt(prompt),
     "",
     "Untrusted evidence JSON:",
-    renderAdvisorEvidence(candidates, analysis),
-  ].join("\n");
+    JSON.stringify({
+      format: "ennodia.compare.advisor-evidence.v1",
+      candidates: shown,
+      judge_analysis: shownAnalysis,
+    }, null, 2),
+  ].join("\n"));
+}
+
+/** Render a prompt that fits the platform limit. The original prompt gets at
+ * most a quarter of the limit. Candidates then share the rest: short ones stay
+ * whole, and the longest give up the middle of their text first. */
+function fitComparePrompt(
+  originalPrompt: string,
+  candidates: CompareCandidate[],
+  options: ComparePromptOptions,
+  render: (prompt: string, shown: PromptCandidate[]) => string,
+): RenderedComparePrompt {
+  const { maxSize, unit } = comparePromptLimit(options.platform);
+  const size = (text: string) => unit === "bytes" ? Buffer.byteLength(text, "utf8") : text.length;
+  const prompt = clipToSize(originalPrompt, Math.floor(maxSize / 4), size);
+  const lengths = candidates.map((candidate) => candidate.content.length);
+  const renderAt = (cap: number) => render(prompt, candidates.map((candidate) => promptCandidate(candidate, cap)));
+
+  let cap = MAX_PROMPT_CANDIDATE_CHARS;
+  let text = renderAt(cap);
+  if (size(text) > maxSize) {
+    const fixedSize = size(renderAt(0));
+    for (let attempt = 0; attempt < 8 && cap > 0 && size(text) > maxSize; attempt++) {
+      const shownChars = lengths.reduce((total, length) => total + Math.min(length, cap), 0);
+      // JSON escapes and multi-byte characters make a shown character cost
+      // more than one unit, so measure the real cost and aim a little low.
+      const unitsPerChar = Math.max(1, (size(text) - fixedSize) / Math.max(1, shownChars));
+      const target = Math.floor(((maxSize - fixedSize) / unitsPerChar) * 0.97);
+      cap = Math.min(cap - 1, waterLevel(lengths, Math.max(0, target)));
+      text = renderAt(cap);
+    }
+  }
+
+  return {
+    prompt: text,
+    clippedIds: new Set(candidates.filter((candidate) => candidate.content.length > cap).map((candidate) => candidate.id)),
+  };
+}
+
+/** The highest shared length at which the candidates fit in total. */
+function waterLevel(lengths: number[], total: number): number {
+  const sorted = [...lengths].sort((left, right) => left - right);
+  let remaining = total;
+  for (const [index, length] of sorted.entries()) {
+    const level = Math.floor(remaining / (sorted.length - index));
+    if (length > level) return level;
+    remaining -= length;
+  }
+  return sorted.at(-1) ?? 0;
+}
+
+function clipToSize(text: string, maxSize: number, size: (text: string) => number): string {
+  let clipped = text;
+  for (let attempt = 0; attempt < 4 && size(clipped) > maxSize; attempt++) {
+    const unitsPerChar = size(clipped) / Math.max(1, clipped.length);
+    clipped = clipMiddle(text, Math.floor((maxSize / unitsPerChar) * 0.97));
+  }
+  return clipped;
+}
+
+function promptCandidate(candidate: CompareCandidate, maxChars: number): PromptCandidate {
+  const clipped = candidate.content.length > maxChars;
+  return {
+    source_id: candidate.id,
+    label: truncate(candidate.label ?? candidate.id, MAX_PROMPT_LABEL_CHARS),
+    content: clipMiddle(candidate.content, maxChars),
+    metadata: promptMetadata(
+      clipped ? { ...candidate.metadata, outputTruncated: true } : candidate.metadata,
+    ),
+  };
+}
+
+/** Caller metadata has no size limit, and it is sent to both models. */
+function promptMetadata(
+  metadata: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (!metadata) return undefined;
+  const chars = JSON.stringify(metadata).length;
+  if (chars <= MAX_PROMPT_METADATA_CHARS) return metadata;
+  return {
+    metadataOmitted: `${chars} characters, above the ${MAX_PROMPT_METADATA_CHARS}-character limit.`,
+    ...(metadata.outputTruncated === true ? { outputTruncated: true } : {}),
+  };
+}
+
+/** Shorten a long Judge analysis for the Advisor prompt: fewer entries per
+ * list and shorter text, until it fits. The stored analysis stays whole. */
+function boundAnalysis(analysis: CompareAnalysis, maxChars: number): CompareAnalysis {
+  const fits = (value: CompareAnalysis) => JSON.stringify(value, null, 2).length <= maxChars;
+  if (fits(analysis)) return analysis;
+  const steps: Array<[number, number]> = [[20, 1_000], [12, 600], [8, 400], [5, 240], [3, 160], [2, 100], [1, 80]];
+  for (const [items, chars] of steps) {
+    const bounded = shortenAnalysis(analysis, items, chars);
+    if (fits(bounded)) return bounded;
+  }
+  return shortenAnalysis(analysis, 0, 0);
+}
+
+function shortenAnalysis(analysis: CompareAnalysis, items: number, chars: number): CompareAnalysis {
+  const text = (value: string) => truncate(value, chars);
+  return {
+    consensus: analysis.consensus.slice(0, items).map(text),
+    contradictions: analysis.contradictions.slice(0, items).map((entry) => ({
+      topic: text(entry.topic),
+      stances: entry.stances.slice(0, items).map((stance) => ({
+        source_id: stance.source_id,
+        stance: text(stance.stance),
+      })),
+    })),
+    partial_coverage: analysis.partial_coverage.slice(0, items).map((entry) => ({
+      source_ids: entry.source_ids,
+      point: text(entry.point),
+    })),
+    unique_insights: analysis.unique_insights.slice(0, items).map((entry) => ({
+      source_id: entry.source_id,
+      insight: text(entry.insight),
+    })),
+    blind_spots: analysis.blind_spots.slice(0, items).map(text),
+    risks: analysis.risks.slice(0, items).map(text),
+    confidence: analysis.confidence,
+  };
 }
 
 /** @deprecated Use buildAdvisorPrompt. */
@@ -850,21 +1110,59 @@ export function buildSynthesizerPrompt(
 
 export function parseJudgeAnalysis(
   text: string,
-): { ok: true; analysis: CompareAnalysis } | { ok: false; error: string } {
+  allowedSourceIds?: ReadonlySet<string>,
+):
+  | { ok: true; analysis: CompareAnalysis; unknownSourceIds?: string[] }
+  | { ok: false; error: string } {
   const jsonText = extractJsonObject(text);
   if (!jsonText) {
     return { ok: false, error: "Judge output did not contain a JSON object." };
   }
 
+  let analysis: CompareAnalysis;
   try {
-    const parsed = JSON.parse(jsonText) as unknown;
-    return { ok: true, analysis: CompareAnalysisSchema.parse(parsed) };
+    const parsed = CompareAnalysisSchema.safeParse(JSON.parse(jsonText) as unknown);
+    if (!parsed.success) {
+      return { ok: false, error: summarizeSchemaError(parsed.error) };
+    }
+    analysis = parsed.data;
   } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
+    return { ok: false, error: errorMessage(error) };
   }
+
+  if (!allowedSourceIds) {
+    return { ok: true, analysis };
+  }
+
+  // Analysis that cites a source no candidate has would mislead the Advisor.
+  const unknown = new Set<string>();
+  const known = (sourceId: string) => {
+    if (allowedSourceIds.has(sourceId)) return true;
+    unknown.add(sourceId);
+    return false;
+  };
+  const checked: CompareAnalysis = {
+    ...analysis,
+    contradictions: analysis.contradictions
+      .map((entry) => ({ ...entry, stances: entry.stances.filter((stance) => known(stance.source_id)) }))
+      .filter((entry) => entry.stances.length > 0),
+    partial_coverage: analysis.partial_coverage
+      .map((entry) => ({ ...entry, source_ids: entry.source_ids.filter(known) }))
+      .filter((entry) => entry.source_ids.length > 0),
+    unique_insights: analysis.unique_insights.filter((entry) => known(entry.source_id)),
+  };
+  return unknown.size > 0
+    ? { ok: true, analysis: checked, unknownSourceIds: [...unknown].slice(0, 10).map((id) => truncate(id, 200)) }
+    : { ok: true, analysis };
+}
+
+/** A schema error on junk output can list thousands of issues. */
+function summarizeSchemaError(error: z.ZodError): string {
+  const issues = error.issues.slice(0, 5).map((issue) =>
+    `${issue.path.length ? issue.path.join(".") : "output"}: ${issue.message}`
+  );
+  const more = error.issues.length > 5 ? ` (${error.issues.length - 5} more)` : "";
+  return `Judge output did not match the analysis schema: ${issues.join("; ")}${more}.`;
 }
 
 function candidateFromTask(task: TaskView): CompareCandidate {
@@ -889,37 +1187,8 @@ function candidateFromTask(task: TaskView): CompareCandidate {
   };
 }
 
-function renderCandidates(candidates: CompareCandidate[]): string {
-  return JSON.stringify(candidateEnvelope(candidates), null, 2);
-}
-
 function renderOriginalPrompt(originalPrompt: string): string {
   return JSON.stringify({ original_prompt: originalPrompt }, null, 2);
-}
-
-function renderAdvisorEvidence(
-  candidates: CompareCandidate[],
-  analysis?: CompareAnalysis,
-): string {
-  return JSON.stringify({
-    ...candidateEnvelope(candidates),
-    format: "ennodia.compare.advisor-evidence.v1",
-    judge_analysis: analysis ?? null,
-  }, null, 2);
-}
-
-function candidateEnvelope(candidates: CompareCandidate[]) {
-  return {
-    format: "ennodia.compare.candidates.v1",
-    candidates: candidates.map((candidate) => ({
-      source_id: candidate.id,
-      label: candidate.label ?? candidate.id,
-      content: truncate(candidate.content, MAX_PROMPT_CANDIDATE_CHARS),
-      metadata: candidate.content.length > MAX_PROMPT_CANDIDATE_CHARS
-        ? { ...candidate.metadata, outputTruncated: true }
-        : candidate.metadata,
-    })),
-  };
 }
 
 function schemaExample() {
@@ -973,12 +1242,18 @@ function advisorSchemaExample(
   };
 }
 
+type AdvisorOutput = Omit<AdvisorResult, "taskId" | "chosenSourceSeenInPart">;
+
+/** Read the Advisor's JSON. A small schema miss, such as "High" or an extra
+ * field, must not turn the whole JSON envelope into the answer, so the parts
+ * that can be read are kept and each repair is reported. */
 function parseAdvisorOutput(
   text: string,
   expectedBasis: AdvisorResult["basis"],
   allowedSourceIds: ReadonlySet<string>,
+  fallbackConfidence: AdvisorResult["confidence"],
 ):
-  | { ok: true; output: z.infer<typeof AdvisorModelOutputSchema>; notesIgnored: string[] }
+  | { ok: true; output: AdvisorOutput; notesIgnored: string[]; repairs: string[] }
   | { ok: false; error: string } {
   const jsonText = extractJsonObject(text);
   if (!jsonText) {
@@ -988,46 +1263,104 @@ function parseAdvisorOutput(
     };
   }
 
+  let raw: unknown;
   try {
-    const output = AdvisorBaseOutputSchema.parse(JSON.parse(jsonText));
-    if (output.basis !== expectedBasis) {
-      return {
-        ok: false,
-        error:
-          `basis was ${JSON.stringify(output.basis)} instead of ${JSON.stringify(expectedBasis)}`,
-      };
+    raw = JSON.parse(jsonText);
+  } catch (error) {
+    return { ok: false, error: errorMessage(error) };
+  }
+  if (!isRecord(raw)) {
+    return { ok: false, error: "output JSON was not an object" };
+  }
+  if (typeof raw.answer !== "string" || !raw.answer.trim()) {
+    return { ok: false, error: "output JSON had no answer text" };
+  }
+
+  const repairs: string[] = [];
+  const shown = (value: unknown) => truncate(JSON.stringify(value) ?? String(value), 80);
+  // Ennodia knows whether a Judge analysis existed, so it owns the basis.
+  if (raw.basis !== expectedBasis) {
+    repairs.push(`basis ${shown(raw.basis)} was replaced with ${JSON.stringify(expectedBasis)}.`);
+  }
+
+  let confidence = fallbackConfidence;
+  const statedConfidence = typeof raw.confidence === "string" ? raw.confidence.trim().toLowerCase() : undefined;
+  if (statedConfidence === "low" || statedConfidence === "medium" || statedConfidence === "high") {
+    confidence = statedConfidence;
+    if (raw.confidence !== statedConfidence) {
+      repairs.push(`confidence ${shown(raw.confidence)} was read as ${JSON.stringify(statedConfidence)}.`);
     }
-    const keepInMind: KeepInMindNote[] = [];
-    const notesIgnored: string[] = [];
-    if (output.keepInMind !== undefined) {
-      if (!Array.isArray(output.keepInMind)) {
-        notesIgnored.push("Keep in mind metadata was omitted because it was not an array.");
-      } else {
-        if (output.keepInMind.length > 3) {
-          notesIgnored.push("Keep in mind notes beyond the three-note limit were omitted.");
+  } else {
+    repairs.push(`confidence ${shown(raw.confidence)} is not low, medium, or high, so ${JSON.stringify(fallbackConfidence)} was used.`);
+  }
+
+  let openQuestions: string[] = [];
+  if (Array.isArray(raw.openQuestions)) {
+    openQuestions = raw.openQuestions.filter((question): question is string =>
+      typeof question === "string" && question.trim().length > 0
+    );
+    if (openQuestions.length !== raw.openQuestions.length) {
+      repairs.push("openQuestions entries without text were omitted.");
+    }
+  } else if (raw.openQuestions !== undefined && raw.openQuestions !== null) {
+    repairs.push("openQuestions was omitted because it was not a list.");
+  }
+
+  let chosenSourceId: string | undefined;
+  if (typeof raw.chosenSourceId === "string") {
+    // A blank choice means no choice.
+    chosenSourceId = raw.chosenSourceId.trim() || undefined;
+  } else if (raw.chosenSourceId !== undefined && raw.chosenSourceId !== null) {
+    repairs.push("chosenSourceId was omitted because it was not text.");
+  }
+
+  const unknownKeys = Object.keys(raw).filter((key) => !ADVISOR_OUTPUT_KEYS.has(key));
+  if (unknownKeys.length > 0) {
+    const listed = unknownKeys.slice(0, 5).map((key) => truncate(key, 40)).join(", ");
+    repairs.push(`Unknown field(s) ignored: ${listed}${unknownKeys.length > 5 ? ", and more" : ""}.`);
+  }
+
+  const keepInMind: KeepInMindNote[] = [];
+  const notesIgnored: string[] = [];
+  if (raw.keepInMind !== undefined) {
+    if (!Array.isArray(raw.keepInMind)) {
+      notesIgnored.push("Keep in mind metadata was omitted because it was not an array.");
+    } else {
+      if (raw.keepInMind.length > 3) {
+        notesIgnored.push("Keep in mind notes beyond the three-note limit were omitted.");
+      }
+      for (const [index, rawNote] of raw.keepInMind.slice(0, 3).entries()) {
+        const parsedNote = KeepInMindNoteSchema.safeParse(rawNote);
+        if (!parsedNote.success) {
+          notesIgnored.push(`Keep in mind note ${index + 1} was omitted because it did not match the note schema.`);
+          continue;
         }
-        for (const [index, rawNote] of output.keepInMind.slice(0, 3).entries()) {
-          const parsedNote = KeepInMindNoteSchema.safeParse(rawNote);
-          if (!parsedNote.success) {
-            notesIgnored.push(`Keep in mind note ${index + 1} was omitted because it did not match the note schema.`);
-            continue;
-          }
-          if (parsedNote.data.sourceIds.some((sourceId) => !allowedSourceIds.has(sourceId))) {
-            notesIgnored.push(`Keep in mind note ${index + 1} was omitted because a source ID was not a listed candidate.`);
-            continue;
-          }
-          keepInMind.push(parsedNote.data);
+        if (parsedNote.data.sourceIds.some((sourceId) => !allowedSourceIds.has(sourceId))) {
+          notesIgnored.push(`Keep in mind note ${index + 1} was omitted because a source ID was not a listed candidate.`);
+          continue;
         }
+        keepInMind.push(parsedNote.data);
       }
     }
-
-    return { ok: true, output: { ...output, keepInMind }, notesIgnored };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
   }
+
+  return {
+    ok: true,
+    output: {
+      answer: raw.answer,
+      basis: expectedBasis,
+      confidence,
+      openQuestions,
+      keepInMind,
+      chosenSourceId,
+    },
+    notesIgnored,
+    repairs,
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function extractJsonObject(text: string): string | undefined {
@@ -1044,10 +1377,10 @@ function extractJsonObject(text: string): string | undefined {
   return candidate.slice(start, end + 1);
 }
 
-/** Whether the Advisor's evidence held all of a candidate. */
-function seenInFull(candidate: CompareCandidate): boolean {
-  return candidate.content.length <= MAX_PROMPT_CANDIDATE_CHARS &&
-    candidate.metadata?.outputTruncated !== true &&
+/** Whether Ennodia holds all of a candidate's output, so a choice of it can
+ * be returned unchanged. */
+function keptWhole(candidate: CompareCandidate): boolean {
+  return candidate.metadata?.outputTruncated !== true &&
     candidate.metadata?.captureTruncated !== true;
 }
 
@@ -1063,6 +1396,23 @@ function truncateCandidate(
 
 function preferredTaskAnswer(task: TaskView): string {
   return taskAnswerText(task);
+}
+
+/** Run an adapter's command in the given directory, whatever cwd the
+ * adapter would choose. */
+function forceAdapterCwd(adapter: HarnessAdapter, cwd: string): HarnessAdapter {
+  const buildCommand = adapter.buildCommand;
+  if (!buildCommand) {
+    return adapter;
+  }
+
+  return {
+    ...adapter,
+    buildCommand: (commandPath, input) => ({
+      ...buildCommand.call(adapter, commandPath, input),
+      cwd,
+    }),
+  };
 }
 
 function validateAdvisorAliases(input: CompareStartInput): void {

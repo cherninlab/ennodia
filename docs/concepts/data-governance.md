@@ -30,6 +30,11 @@ That copy can include local secrets.
 Both rules skip `.git` and `node_modules`.
 The rule for directories outside Git also skips `.venv`, `venv`, and `__pycache__`.
 
+The Judge and Result Advisor receive the workers' answers as text.
+They run in a new empty temporary directory, not in the workers' workspace.
+Ennodia removes that directory when Compare ends.
+Pass `cwd` to `ennodia_start_compare` to give them a workspace.
+
 Isolation keeps a symbolic link that resolves inside the working directory.
 It refuses a link that resolves outside, or that does not resolve, before the task starts.
 This fail-closed rule prevents an isolated worker from following a link back
@@ -90,3 +95,7 @@ Use Ennodia for work that you are willing to send to the selected local agent
 CLIs. Use `cwd` deliberately. Prefer short staged case files over broad prompts.
 Inspect `ennodia_list_harnesses` before sensitive work so the active local tools
 are clear.
+
+An `auto` run sends the prompt to three agents, and their answers to the Judge
+and Result Advisor. Each agent can use a different model provider. Set
+`mode: "single"` or `harnessId` to keep a sensitive task with one agent.
