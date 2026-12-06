@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { harnessAdapters, type HarnessAdapter, type HarnessDiscovery } from "./harnesses";
-import { TaskManager, type TaskSpawn } from "./tasks";
+import { argumentLimitProblem, taskAnswerText, TaskManager, type TaskSpawn } from "./tasks";
 
 describe("TaskManager", () => {
   it("fails promptly on a fragmented OpenCode quota log even when the CLI stays alive or exits zero", async () => {
@@ -1169,6 +1169,50 @@ describe("TaskManager", () => {
     expect(task.timeoutSource).toBe("task-manager-default");
     expect(task.timeoutMs).toBe(600_000);
     expect(argv[argv.indexOf("--print-timeout") + 1]).toBe("600s");
+  });
+
+  it("reads the answer from the final message, then stdout, then stderr", () => {
+    expect(taskAnswerText({ finalMessage: " final ", stdout: "transcript", stderr: "logs" })).toBe("final");
+    expect(taskAnswerText({ finalMessage: "  ", stdout: " answer\n", stderr: "tool logs" })).toBe("answer");
+    expect(taskAnswerText({ stdout: "\n", stderr: " only stderr \n" })).toBe("only stderr");
+    expect(taskAnswerText({ stdout: "", stderr: "" })).toBe("");
+  });
+
+  it("names the operating-system limit a long prompt would hit", () => {
+    const env = { PATH: "/usr/bin", HOME: "/home/me" };
+    const command = (promptBytes: number) => ["/usr/bin/agent", "run", "--", "x".repeat(promptBytes)];
+
+    expect(argumentLimitProblem(command(131_071), env, "linux")).toBeUndefined();
+    expect(argumentLimitProblem(command(131_072), env, "linux")).toContain("131072 bytes in one command argument, and Linux allows 131071");
+    // Two-byte characters count as bytes, not as characters.
+    expect(argumentLimitProblem(["agent", "é".repeat(70_000)], env, "linux")).toContain("140000 bytes");
+
+    expect(argumentLimitProblem(command(900_000), env, "darwin")).toBeUndefined();
+    expect(argumentLimitProblem(command(1_100_000), env, "darwin")).toContain("macOS allows about");
+    expect(argumentLimitProblem(command(1_000), { ...env, BIG: "y".repeat(1_100_000) }, "darwin")).toContain("arguments and environment");
+
+    expect(argumentLimitProblem(command(30_000), env, "win32")).toBeUndefined();
+    expect(argumentLimitProblem(command(33_000), env, "win32")).toContain("Windows allows about 32000");
+
+    for (const platform of ["linux", "darwin", "win32"] as const) {
+      expect(argumentLimitProblem(command(2_000_000), env, platform)).toContain("Put the long material in a file under the working directory");
+    }
+  });
+
+  it("refuses an oversized prompt before starting a process", () => {
+    let spawned = false;
+    const manager = new TaskManager({
+      spawn: (input) => {
+        spawned = true;
+        return Bun.spawn(input);
+      },
+    });
+
+    // 2 MB exceeds the limit on Linux, macOS and Windows.
+    expect(() => manager.start(echoAdapter, echoDiscovery, { prompt: "x".repeat(2_000_000), timeoutMs: 5_000 }))
+      .toThrow("The prompt is too large to start the agent");
+    expect(spawned).toBe(false);
+    expect(manager.list()).toEqual([]);
   });
 
   it("starts workers without the local bin directories that npm puts on PATH", async () => {

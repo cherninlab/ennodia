@@ -1043,7 +1043,7 @@ export function createEnnodiaServer(
           .max(100)
           .default(2)
           .describe(
-            "Minimum successful non-empty task outputs required before compareReady is true.",
+            "Minimum successful non-empty task outputs required before compareReady is true. compareReady also waits until no requested task is still running.",
           ),
         includeOutput: z
           .boolean()

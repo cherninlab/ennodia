@@ -25,7 +25,7 @@ import {
 import { errorMessage, preview, tailItems, truncate } from "./internal";
 import type { RoutePlan } from "./planner";
 import type { RouteCategory } from "./priority";
-import type { TaskManager, TaskView } from "./tasks";
+import { taskAnswerText, type TaskManager, type TaskView } from "./tasks";
 import {
   assertSkillsSupportHarnesses,
   toAppliedSkillInfo,
@@ -1022,8 +1022,7 @@ function eventFromTask(task: TaskView): Omit<RunEvent, "at"> {
 }
 
 function taskOutputText(task: TaskView): string {
-  return task.finalMessage?.trim() ||
-    `${task.stdout.trim()}\n${task.stderr.trim()}`.trim();
+  return taskAnswerText(task);
 }
 
 function hasComparableOutput(task: TaskView): boolean {

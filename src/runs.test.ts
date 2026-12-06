@@ -97,6 +97,33 @@ describe("RunManager", () => {
     expect(result.finalAnswer).toBe("clean answer");
   });
 
+  it("keeps a worker's stderr logs out of the answer and uses stderr only when stdout is empty", async () => {
+    const scripted = (script: string): HarnessAdapter => ({
+      ...echoAdapter("agent-a", "Agent A"),
+      buildCommand: (commandPath) => ({ command: commandPath, args: ["-c", script] }),
+    });
+    for (const [script, expected] of [
+      ["printf 'the answer\\n'; printf '| Read src/a.ts\\n| Grep TODO\\n' >&2", "the answer"],
+      ["printf 'only on stderr\\n' >&2", "only on stderr"],
+    ] as const) {
+      const taskManager = new TaskManager();
+      const manager = new RunManager({
+        taskManager,
+        compareManager: new CompareManager(taskManager, async () => ({ adapter: compareAdapter, discovery: compareDiscovery })),
+        discoverHarnesses: async () => [echoDiscovery("agent-a", "Agent A")],
+        findHarnessAdapter: () => scripted(script),
+        planRoute,
+      });
+      const started = await manager.start({ prompt: "hello", harnessId: "agent-a", compare: false, timeoutMs: 5_000 });
+      const result = await waitForRun(manager, started.id);
+
+      expect(result.status).toBe("succeeded");
+      expect(result.finalAnswer).toBe(expected);
+      await manager.shutdown();
+      await taskManager.shutdown();
+    }
+  });
+
   it("bounds run events and final answers at zero and tiny limits", async () => {
     const fixture = createFixture([echoDiscovery("agent-a", "Agent A")]);
 

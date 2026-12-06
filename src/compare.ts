@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { HarnessAdapter, HarnessDiscovery } from "./harnesses";
 import { preview, tailItems, truncate } from "./internal";
 import type { TaskView, TaskViewOptions } from "./tasks";
-import { TaskManager } from "./tasks";
+import { TaskManager, taskAnswerText } from "./tasks";
 
 export type CompareCandidateInput = {
   id: string;
@@ -1062,12 +1062,7 @@ function truncateCandidate(
 }
 
 function preferredTaskAnswer(task: TaskView): string {
-  const finalMessage = task.finalMessage?.trim();
-  if (finalMessage) {
-    return finalMessage;
-  }
-
-  return `${task.stdout.trim()}\n${task.stderr.trim()}`.trim();
+  return taskAnswerText(task);
 }
 
 function validateAdvisorAliases(input: CompareStartInput): void {

@@ -183,6 +183,21 @@ describe("MCP server tool surface", () => {
     }
   });
 
+  it("answers --version and --help without starting a server", async () => {
+    for (const [flag, expected] of [["--version", `ennodia ${ENNODIA_VERSION}\n`], ["-v", `ennodia ${ENNODIA_VERSION}\n`]] as const) {
+      const child = Bun.spawn(["bun", "run", "src/cli.ts", flag], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      expect(await child.exited).toBe(0);
+      expect(await new Response(child.stdout).text()).toBe(expected);
+    }
+    for (const flag of ["--help", "-h"]) {
+      const child = Bun.spawn(["bun", "run", "src/cli.ts", flag], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      expect(await child.exited).toBe(0);
+      const text = await new Response(child.stdout).text();
+      expect(text).toContain("Usage: ennodia [--tools core|all]");
+      expect(text).toContain("It is not an interactive program.");
+    }
+  });
+
   it("rejects an unknown tool set flag before serving", async () => {
     const child = Bun.spawn(["bun", "run", "src/cli.ts", "--tools", "most"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     expect(await child.exited).toBe(1);

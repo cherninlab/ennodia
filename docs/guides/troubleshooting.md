@@ -3,12 +3,23 @@ title: Troubleshooting
 description: Resolve failed starts without confusing configuration errors with model quality.
 ---
 
-Start with the task’s failure reason and captured output.
-Use `ennodia_get_task` for details and `ennodia_list_harnesses` to inspect supported commands.
+Start with the run’s `error`, `diagnosis`, and `actionRequired` fields.
+Call `ennodia_setup` to see each agent's status and the exact fix for a blocked agent.
+Call `ennodia_check_harnesses` to recheck one agent after a repair.
+
+`ennodia_get_task` and `ennodia_cancel_task` are in the full tool set.
+Start the server with `--tools all` to load them.
+
+## Check the installed version
+
+Run `npx -y ennodia --version` in a terminal.
+The command prints the version and exits. `npx -y ennodia --help` lists the options.
+A running MCP server keeps its loaded version until the client reconnects.
 
 ## The agent is listed, but cannot run the task
 
-Discovery establishes command availability. It does not establish login state, available models, or remaining provider quota.
+Discovery checks that the command exists and reads its native sign-in status.
+It does not verify model access or remaining provider quota.
 Run a small task to check the selected configuration.
 
 For an expired login, sign in through the affected agent’s supported command-line interface (CLI).
@@ -33,6 +44,17 @@ It preserves safe in-tree relative symbolic links and rejects links pointing out
 Use a small self-contained fixture or an explicit separate checkout when the project contains escaping links.
 Ennodia deletes its temporary copied directory after the task ends.
 Use a persistent separate checkout for implementation work that you need to integrate.
+
+## The prompt is too large to start the agent
+
+Ennodia passes the prompt to the agent as one command argument.
+Linux allows 131071 bytes in one argument.
+macOS allows about one megabyte for all arguments and the environment.
+Windows allows about 32000 characters for the command line.
+
+Ennodia reports the limit before it starts the agent.
+Put the long material in a file under the working directory.
+Then name that file in the prompt.
 
 ## A task reaches its timeout
 

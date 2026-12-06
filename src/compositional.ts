@@ -112,6 +112,7 @@ export type CompositionalTaskSnapshot = {
   outputTruncated?: boolean;
   captureTruncated?: boolean;
   finalMessageChars?: number;
+  finalMessage?: string;
   stdout?: string;
   stderr?: string;
 };
@@ -270,8 +271,9 @@ export function summarizeCompositionalTasks(input: {
     .filter((task) => task.status === "succeeded" && !hasTaskEvidence(task))
     .map((task) => task.id);
   const truncatedTaskIds = tasks.filter(task => task.captureTruncated).map(task => task.id);
-  const compareReady = readyTaskIds.length >=
-    (input.minSuccessfulTasksForCompare ?? 2);
+  // Compare covers every shard. One that is still running would be left out.
+  const compareReady = runningTaskIds.length === 0 &&
+    readyTaskIds.length >= (input.minSuccessfulTasksForCompare ?? 2);
 
   return {
     requestedTaskIds: input.requestedTaskIds,
@@ -307,14 +309,16 @@ export function summarizeCompositionalTasks(input: {
       outputTruncated: task.outputTruncated,
       captureTruncated: task.captureTruncated,
       finalMessageChars: task.finalMessageChars,
+      finalMessage: input.includeOutput ? task.finalMessage : undefined,
       stdout: input.includeOutput ? task.stdout : undefined,
       stderr: input.includeOutput ? task.stderr : undefined,
     })),
+    // maxOutputChars here limits this view. It is not a Compare setting, so
+    // it stays out of the ready-made Compare arguments.
     compareNext: input.prompt && compareReady
       ? {
         prompt: input.prompt,
         taskIds: readyTaskIds,
-        maxOutputChars: input.maxOutputChars,
       }
       : undefined,
   };

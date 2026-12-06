@@ -17,6 +17,13 @@ Process completion is one signal. A useful answer also needs evidence that fits 
 An unsuccessful attempt does not prove that every model would fail.
 It can remove the need to repeat that same attempt under the same conditions.
 
+## Where the answer comes from
+
+A run's `finalAnswer` is the agent's final message when the agent reports one.
+Otherwise it is the agent's standard output.
+Standard error holds tool logs and progress. Ennodia uses it only when standard output is empty.
+Use `ennodia_get_task` from the full tool set to read both streams.
+
 ## Compare is advice
 
 Compare uses a Judge to examine answers and a Result Advisor to recommend a next answer.

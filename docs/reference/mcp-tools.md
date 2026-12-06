@@ -553,14 +553,15 @@ successful non-empty task IDs ready for a Judge + Result Advisor comparison.
 | --- | --- | --- |
 | `taskIds` | required | Shard task IDs returned by `ennodia_start_compositional`. |
 | `prompt` | none | Optional comparison prompt included in `compareNext` when the minimum outputs are ready. |
-| `minSuccessfulTasksForCompare` | `2` | Minimum successful non-empty outputs required for `compareReady`. |
+| `minSuccessfulTasksForCompare` | `2` | Minimum successful non-empty outputs required for `compareReady`. No requested task may still be running. |
 | `includeOutput` | `false` | Include bounded stdout, stderr, and finalMessage previews for known tasks. |
-| `maxOutputChars` | `2000` | Maximum characters per task output field when output is included. |
+| `maxOutputChars` | `2000` | Maximum characters per task output field when output is included. This limit applies to this view only. |
 
 The response includes `readyTaskIds`, `runningTaskIds`, `failedTaskIds`,
 `cancelledTaskIds`, `emptySucceededTaskIds`, and `missingTaskIds`. It includes
 grouped counts, compact task summaries, and `compareNext` when a comparison
-prompt was supplied and the minimum task outputs are ready.
+prompt was supplied and `compareReady` is true.
+`compareNext` holds the prompt and the ready task IDs.
 
 ### `ennodia_get_task`
 
