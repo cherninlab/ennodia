@@ -2,7 +2,7 @@
   "manifest_version": "0.2",
   "name": "ennodia",
   "version": "0.7.0",
-  "description": "Connects the AI agents you use: your agent hands a task to another and gets the answer back",
+  "description": "Local MCP server connecting Claude Code, Codex, and other CLI agents: delegate and compare tasks",
   "author": {
     "name": "Cherninlab"
   },

@@ -19,6 +19,7 @@ bench/results/*
 .wrangler/
 .kiro/
 .opencode/
+.claude/launch.json
 .claude/settings.local.json
 
 # OS files
