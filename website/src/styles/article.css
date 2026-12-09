@@ -192,7 +192,7 @@
 
 .prose th {
   color: var(--subtle);
-  font: 400 11px/1.5 var(--mono);
+  font: 500 11.5px/1.5 var(--sans);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -200,9 +200,9 @@
 
 /* Footnotes */
 
-/* Footnote markers are references, so they use the label face. */
 .prose sup {
-  font: 400 11px/0 var(--mono);
+  font: 500 11px/0 var(--sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .prose sup a {
@@ -224,7 +224,7 @@
   content: "Notes and sources";
   display: block;
   margin-bottom: 10px;
-  font: 400 11px/1.5 var(--mono);
+  font: 500 11.5px/1.5 var(--sans);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -235,7 +235,7 @@
 
 .prose .footnotes li::marker {
   color: var(--accent);
-  font: 400 11px var(--mono);
+  font: 500 11.5px var(--sans);
 }
 
 .prose .footnotes p {
@@ -305,9 +305,10 @@
 .timeline time,
 .outcomes .format,
 .outcome {
-  font: 400 11px/1.5 var(--mono);
+  font: 500 11.5px/1.5 var(--sans);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }
 
 .receipt dd {
@@ -416,7 +417,7 @@
 .prose details summary {
   padding: 13px 16px;
   color: var(--ink);
-  font: 400 11px/1.5 var(--mono);
+  font: 500 11.5px/1.5 var(--sans);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;

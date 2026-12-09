@@ -1,7 +1,7 @@
 /* Shared Ennodia website system.
 
-   Type: Geist carries every sentence. Martian Mono appears only where the
-   page labels its own structure: figure labels, figure numbers, and data.
+   Type: Geist carries the entire interface, headings, prose, and labels.
+   Monospace is reserved strictly for literal code and command snippets.
 
    Scale: each step is 1.2 to 1.5 times the previous one, so every size
    reads as a different role. The landing uses four of them: 78, 25, 16,
@@ -41,18 +41,10 @@
   font-display: swap;
 }
 
-@font-face {
-  font-family: "Martian Mono";
-  src: url("/fonts/martian-mono-regular.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
   color-scheme: light;
   --sans: "Geist", Arial, Helvetica, sans-serif;
-  --mono: "Martian Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --mono: "Geist", Arial, Helvetica, sans-serif;
   --code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --size-small: 13px;
@@ -63,19 +55,21 @@
   --size-page: 52px;
   --size-display: clamp(52px, 5.8vw, 78px);
 
-  --paper: #f3f3f1;
+  --paper: #f5f7fa;
   --card: #ffffff;
-  --ink: #111111;
-  --subtle: #5c5c58;
+  --card-grad: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%);
+  --ink: #0f172a;
+  --subtle: #4b5563;
   /* Long reading: near ink, so eyes do not tire over many paragraphs. */
-  --reading: #242422;
-  --muted: #84847f;
-  --line: #e0e0dc;
-  --field-line: #c8c8c2;
-  --hover: #ecece9;
+  --reading: #1e293b;
+  --muted: #7c8798;
+  --line: #dce2ec;
+  --field-line: #cbd5e1;
+  --hover: #edf1f6;
   --accent: #0052d4;
   --accent-wash: #ffe047;
-  --accent-wash-line: #e4c11a;
+  --accent-wash-grad: linear-gradient(180deg, #ffe24a 0%, #ffc41f 100%);
+  --accent-wash-line: #e2ab12;
 
   /* Pipeline stages in order: one cobalt hue, dark to light. */
   --stage-1: #003a99;
@@ -243,11 +237,11 @@ a svg {
   margin-inline: auto;
 }
 
-/* The page's own labels: always Martian Mono, 11px, uppercase, tracked. */
+/* Structural labels use the same Geist face with weight and subtle tracking. */
 .label,
 .figure-title,
 .segmented button {
-  font: 400 11px/1.5 var(--mono);
+  font: 500 11.5px/1.5 var(--sans);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -327,9 +321,10 @@ a svg {
   align-items: center;
   gap: 12px;
   padding: 6px 6px 6px 22px;
-  border: 2px solid var(--ink);
+  border: 1.5px solid #1e293b;
   border-radius: 999px;
-  background: var(--card);
+  background: var(--card-grad);
+  box-shadow: 0 10px 28px -10px rgba(15, 23, 42, 0.12), 0 2px 6px -2px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .copy-address p {
@@ -353,21 +348,23 @@ a svg {
   min-width: 92px;
   min-height: 44px;
   padding: 0 18px;
-  border: 1.5px solid var(--ink);
+  border: 1px solid #0f172a;
   border-radius: 999px;
-  background: var(--ink);
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(15, 23, 42, 0.18);
   color: #ffffff;
   font: 500 var(--size-small)/1 var(--sans);
-  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  transition: filter 0.16s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .copy-address button:hover {
-  background: #262624;
+  filter: brightness(1.1);
 }
 
 .copy-address button[data-copied] {
-  background: var(--accent-wash);
+  background: var(--accent-wash-grad);
   border-color: var(--accent-wash-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 8px rgba(217, 155, 0, 0.22);
   color: var(--ink);
 }
 
@@ -431,7 +428,8 @@ a svg {
   padding: 5px 6px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--card);
+  background: var(--card-grad);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   font-size: var(--size-small);
 }
 
@@ -453,9 +451,10 @@ a svg {
 }
 
 .site-header nav a[aria-current="page"] {
-  background: var(--accent-wash);
-  color: var(--ink);
-  font-weight: 500;
+  background: var(--accent-wash-grad);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  color: #111827;
+  font-weight: 560;
 }
 
 /* Footer */
@@ -484,25 +483,26 @@ a svg {
   align-items: center;
   gap: 9px;
   padding: 13px 22px;
-  border: 1.5px solid var(--ink);
+  border: 1px solid var(--accent-wash-line);
   border-radius: 999px;
-  background: var(--accent-wash);
-  color: var(--ink);
+  background: var(--accent-wash-grad);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 18px -4px rgba(217, 155, 0, 0.32);
+  color: #111827;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 560;
   white-space: nowrap;
-  transition: background-color 0.16s ease, transform 0.16s ease;
+  transition: filter 0.16s ease, transform 0.16s ease;
 }
 
 .star-link:hover {
-  background: #ffd61f;
+  filter: brightness(1.03);
   text-decoration: none;
   transform: translateY(-1px);
 }
 
 .star-link svg:first-child {
-  fill: var(--ink);
-  stroke: var(--ink);
+  fill: #111827;
+  stroke: #111827;
 }
 
 .footer-base {
