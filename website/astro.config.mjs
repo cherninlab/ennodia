@@ -25,7 +25,14 @@ export default defineConfig({
         },
         {
           tag: "meta",
-          attrs: { property: "og:image:height", content: "628" }
+          attrs: { property: "og:image:height", content: "630" }
+        },
+        {
+          tag: "meta",
+          attrs: {
+            property: "og:image:alt",
+            content: "Ennodia: local MCP server connecting Claude Code, Codex, OpenCode, Antigravity, and other CLI agents."
+          }
         },
         {
           tag: "meta",

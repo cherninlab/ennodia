@@ -10,6 +10,7 @@
       "README.md",
       "docs/**/*.md",
       "docs/assets/**/*.svg",
+      "docs/assets/handoff-*.png",
       "src/**/*.ts",
       "skills/**/*"
     ],

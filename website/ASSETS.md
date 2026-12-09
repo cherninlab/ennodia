@@ -109,6 +109,14 @@ The export sets `canonical_url` to the website article and keeps
 bun run --cwd website make:cover can-gemini-hear-this-file
 ```
 
+To regenerate the 1200 by 630 OpenGraph image (`public/og.png`) and the light and dark README handoff diagrams (`docs/assets/handoff-*.png`):
+
+```sh
+bun run --cwd website make:og
+```
+
+Pass `--github <path>` to render a 1280 by 640 GitHub repository social preview PNG.
+
 The three images in `public/illustrations` were generated for this website on
 September 6, 2026. They share an editorial stipple-print style, originally with
 apricot, lavender, and blue backgrounds, refined to neutral paper on September 8.

@@ -11,6 +11,7 @@
     "preview": "astro preview",
     "export:devto": "bun run scripts/export-devto.ts",
     "make:cover": "bun run scripts/make-cover.ts",
+    "make:og": "bun run scripts/make-og.ts",
     "ensure:cloudflare-project": "bun run scripts/ensure-cloudflare-pages-project.ts",
     "deploy": "bun run build && wrangler pages deploy dist --project-name ennodia --branch main"
   },

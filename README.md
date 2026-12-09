@@ -32,6 +32,11 @@ The same connection works in other directions, across supported agents.
 
 [Get started](#try-it-with-your-agents) · [Supported agents](#supported-agents) · [See recorded exchanges](https://ennodia.cherninlab.com/examples/exchanges/) · [Comparisons](https://ennodia.cherninlab.com/docs/comparisons/)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/handoff-dark.png">
+  <img alt="Claude Code sends a review request through Ennodia MCP to Codex CLI, OpenCode, and Antigravity, then compares and returns findings in place." src="docs/assets/handoff-light.png" width="1000">
+</picture>
+
 ## More than a second opinion
 
 An agent is more than its model.
