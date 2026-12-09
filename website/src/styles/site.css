@@ -1,7 +1,7 @@
 /* Shared Ennodia website system.
 
-   Type: Geist carries every sentence. Martian Mono appears only where the
-   page labels its own structure: figure labels, figure numbers, and data.
+   Type: Geist carries the entire interface, headings, prose, and labels.
+   Monospace is reserved strictly for literal code and command snippets.
 
    Scale: each step is 1.2 to 1.5 times the previous one, so every size
    reads as a different role. The landing uses four of them: 78, 25, 16,
@@ -41,18 +41,10 @@
   font-display: swap;
 }
 
-@font-face {
-  font-family: "Martian Mono";
-  src: url("/fonts/martian-mono-regular.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
   color-scheme: light;
   --sans: "Geist", Arial, Helvetica, sans-serif;
-  --mono: "Martian Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --mono: "Geist", Arial, Helvetica, sans-serif;
   --code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --size-small: 13px;
@@ -243,11 +235,11 @@ a svg {
   margin-inline: auto;
 }
 
-/* The page's own labels: always Martian Mono, 11px, uppercase, tracked. */
+/* Structural labels use the same Geist face with weight and subtle tracking. */
 .label,
 .figure-title,
 .segmented button {
-  font: 400 11px/1.5 var(--mono);
+  font: 500 11.5px/1.5 var(--sans);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }

@@ -1,10 +1,10 @@
 ---
 import "../styles/landing.css";
+import HandoffScene from "../components/HandoffScene.astro";
 import ExchangeWall from "../components/ExchangeWall.astro";
 import { exchangeListSchema } from "../data/exchange-schema";
 import { ArrowUpRight, Check, ChevronDown, Copy, Star } from "@lucide/astro";
 import logo from "../../../docs/assets/logo.svg?url";
-import secondOpinionMark from "../../../docs/assets/marks/second-opinion.png?url";
 import claude from "../../../docs/assets/agents/claudecode-color.svg?url";
 import codex from "../../../docs/assets/agents/codex-color.svg?url";
 import opencode from "../../../docs/assets/agents/opencode-light.svg?url";
@@ -83,13 +83,12 @@ const questions = [
       </div>
     </section>
 
+    <HandoffScene />
+
     <ExchangeWall />
 
     <section class="questions wrap" aria-labelledby="questions-title">
-      <div class="questions-intro">
-        <h2 id="questions-title">Good to know</h2>
-        <img class="questions-mark" src={secondOpinionMark} alt="" width="112" height="71" aria-hidden="true" />
-      </div>
+      <h2 id="questions-title">Good to know</h2>
       <div class="question-list">
         <details>
           <summary>Which tools can I use?<ChevronDown size={20} aria-hidden="true" /></summary>

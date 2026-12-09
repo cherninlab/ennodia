@@ -1,0 +1,57 @@
+---
+import { Check } from "@lucide/astro";
+import logo from "../../../docs/assets/logo.svg?url";
+import claude from "../../../docs/assets/agents/claudecode-color.svg?url";
+import codex from "../../../docs/assets/agents/codex-transparent.svg?url";
+import antigravity from "../../../docs/assets/agents/antigravity-color.svg?url";
+import opencode from "../../../docs/assets/agents/opencode-light.svg?url";
+---
+<figure class="handoff-scene wrap" aria-label="Example Claude Code conversation using Ennodia to get a patch review from Codex and return the finding in place">
+  <div class="handoff-grid">
+    <div class="handoff-chat">
+      <div class="handoff-chat-head">
+        <img src={claude} alt="" width="24" height="24" />
+        <span>Claude Code</span>
+      </div>
+      <div class="handoff-chat-body">
+        <p class="handoff-user-bubble">Have Codex review this patch</p>
+        <div class="handoff-tool-row">
+          <img class="handoff-wordmark" src={logo} alt="Ennodia" width="96" height="20" />
+          <span class="handoff-returned"><Check size={14} stroke-width={2.4} aria-hidden="true" /> Returned</span>
+        </div>
+        <div class="handoff-reply">
+          <img src={claude} alt="" width="24" height="24" />
+          <p>Codex found that a long patch can lose its beginning without warning.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="handoff-connector" aria-hidden="true">
+      <svg class="connector-horizontal" viewBox="0 0 116 32" fill="none">
+        <line x1="12" y1="16" x2="104" y2="16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        <path d="M20 9 L11.5 16 L20 23" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M96 9 L104.5 16 L96 23" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <svg class="connector-vertical" viewBox="0 0 32 48" fill="none">
+        <line x1="16" y1="7" x2="16" y2="41" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        <path d="M9.5 14 L16 6.5 L22.5 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M9.5 34 L16 41.5 L22.5 34" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </div>
+
+    <div class="handoff-agents">
+      <div class="handoff-agent handoff-agent-active">
+        <img src={codex} alt="" width="24" height="24" />
+        <span>Codex</span>
+      </div>
+      <div class="handoff-agent handoff-agent-muted">
+        <img src={antigravity} alt="" width="24" height="24" />
+        <span>Antigravity</span>
+      </div>
+      <div class="handoff-agent handoff-agent-muted">
+        <img class="agent-icon-opencode" src={opencode} alt="" width="19" height="23" />
+        <span>OpenCode</span>
+      </div>
+    </div>
+  </div>
+</figure>

@@ -1,9 +1,9 @@
 @import "../../../docs/assets/agent-font/ennodia-agents.css";
 
 /* Docs theme: matches the landing page palette and geometry. Cool alabaster
-   ground, crisp white surfaces, black ink, Geist for text, Martian Mono for
-   structural labels, cobalt blue for links and accents, sunshine yellow for
-   the active page. The docs stay light, like the rest of the site. */
+   ground, crisp white surfaces, black ink, Geist across the entire interface,
+   cobalt blue for links and accents, sunshine yellow for the active page.
+   The docs stay light, like the rest of the site. */
 
 @font-face {
   font-family: "Geist";
@@ -18,14 +18,6 @@
   src: url("/fonts/geist-latin-italic-variable.woff2") format("woff2");
   font-weight: 100 900;
   font-style: italic;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Martian Mono";
-  src: url("/fonts/martian-mono-regular.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
   font-display: swap;
 }
 
@@ -58,7 +50,6 @@
   --sl-color-hairline-shade: #e0e0dc;
   --sl-color-backdrop-overlay: rgba(17, 17, 17, 0.42);
   --sl-font: "Geist", Arial, Helvetica, sans-serif;
-  --ennodia-mono: "Martian Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --sl-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --sl-line-height: 1.72;
   --sl-line-height-headings: 1.08;
@@ -128,9 +119,9 @@ starlight-theme-select {
 
 .sidebar-content .large {
   color: #5c5c58;
-  font-family: var(--ennodia-mono);
-  font-size: 0.6875rem;
-  font-weight: 400;
+  font-family: var(--sl-font);
+  font-size: 0.72rem;
+  font-weight: 560;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -141,9 +132,9 @@ starlight-theme-select {
 
 .right-sidebar-panel h2 {
   color: #5c5c58 !important;
-  font-family: var(--ennodia-mono);
-  font-size: 0.6875rem !important;
-  font-weight: 400;
+  font-family: var(--sl-font);
+  font-size: 0.72rem !important;
+  font-weight: 560;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }

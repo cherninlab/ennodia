@@ -6,14 +6,6 @@
   font-display:swap;
 }
 
-@font-face {
-  font-family:"Martian Mono";
-  src:url("/fonts/martian-mono-regular.ttf") format("truetype");
-  font-weight:400;
-  font-style:normal;
-  font-display:swap;
-}
-
 :root {
   --paper:#f3f3f1;
   --surface:#ffffff;
@@ -25,7 +17,6 @@
   --blue:#0052d4;
   --yellow:#ffe047;
   --yellow-line:#e4c11a;
-  --mono:"Martian Mono",monospace;
   --sans:"Geist",Arial,Helvetica,sans-serif;
   font-family:var(--sans);
   color:var(--subtle);
@@ -176,8 +167,8 @@ button svg,a svg {
 
 /* One opening thought, followed by the action it leads to. */
 .intro {
-  padding-top:72px;
-  padding-bottom:100px;
+  padding-top:68px;
+  padding-bottom:64px;
 }
 
 .intro h1 {
@@ -273,6 +264,277 @@ button[data-copied] .check-icon { display:block; }
   line-height:1.5;
 }
 
+/* Visual explanation: real Claude Code chat connected straight to local agents. */
+.handoff-scene {
+  margin:0 auto 92px;
+}
+
+.handoff-grid {
+  display:grid;
+  grid-template-columns:minmax(0,1.95fr) 108px minmax(0,0.92fr);
+  align-items:start;
+}
+
+.handoff-chat {
+  min-height:334px;
+  background:var(--surface);
+  border:1.5px solid #e2e2de;
+  border-radius:24px;
+  overflow:hidden;
+}
+
+.handoff-chat-head {
+  height:60px;
+  padding:0 24px;
+  border-bottom:1px solid #ecece8;
+  display:flex;
+  align-items:center;
+  gap:11px;
+  color:var(--ink);
+  font-size:16.5px;
+  font-weight:560;
+  letter-spacing:-.02em;
+}
+
+.handoff-chat-head img {
+  width:24px;
+  height:24px;
+  object-fit:contain;
+}
+
+.handoff-chat-body {
+  padding:24px 24px 26px;
+  display:flex;
+  flex-direction:column;
+  gap:18px;
+}
+
+.handoff-user-bubble {
+  align-self:flex-end;
+  height:46px;
+  padding:0 18px;
+  border-radius:18px 18px 5px 18px;
+  background:#f0f0ed;
+  color:var(--ink);
+  display:inline-flex;
+  align-items:center;
+  font-size:16.5px;
+  line-height:1.2;
+  letter-spacing:-.015em;
+}
+
+.handoff-tool-row {
+  height:58px;
+  padding:0 16px 0 20px;
+  border:2px solid var(--ink);
+  border-radius:16px;
+  background:var(--surface);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+
+.handoff-wordmark {
+  height:19px;
+  width:auto;
+}
+
+.handoff-returned {
+  height:32px;
+  padding:0 13px 0 11px;
+  border-radius:999px;
+  background:var(--yellow);
+  border:1.5px solid var(--yellow-line);
+  color:var(--ink);
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:13.5px;
+  font-weight:550;
+  letter-spacing:-.01em;
+  white-space:nowrap;
+}
+
+.handoff-reply {
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  padding-top:6px;
+  max-width:460px;
+}
+
+.handoff-reply img {
+  width:24px;
+  height:24px;
+  margin-top:2px;
+  flex-shrink:0;
+  object-fit:contain;
+}
+
+.handoff-reply p {
+  color:var(--ink);
+  font-size:17px;
+  line-height:1.45;
+  letter-spacing:-.015em;
+}
+
+.handoff-connector {
+  margin-top:148px;
+  height:58px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:var(--blue);
+}
+
+.connector-horizontal {
+  width:108px;
+  height:30px;
+  display:block;
+}
+
+.connector-vertical {
+  display:none;
+}
+
+.handoff-agents {
+  margin-top:148px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+
+.handoff-agent {
+  border-radius:16px;
+  padding:0 18px;
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+
+.handoff-agent img {
+  width:24px;
+  height:24px;
+  object-fit:contain;
+  flex-shrink:0;
+}
+
+.handoff-agent .agent-icon-opencode {
+  width:19px;
+  height:23px;
+}
+
+.handoff-agent-active {
+  height:58px;
+  background:var(--surface);
+  border:2px solid var(--ink);
+  color:var(--ink);
+  font-size:17px;
+  font-weight:560;
+  letter-spacing:-.02em;
+}
+
+.handoff-agent-muted {
+  height:52px;
+  background:#e9e9e6;
+  border:1px solid #e2e2de;
+  color:#6c6c67;
+  font-size:16px;
+  font-weight:460;
+  letter-spacing:-.015em;
+}
+
+.handoff-agent-muted img {
+  opacity:.82;
+}
+
+@media(max-width:860px) {
+  .handoff-scene {
+    margin-bottom:68px;
+  }
+  .handoff-grid {
+    grid-template-columns:1fr;
+    align-items:stretch;
+  }
+  .handoff-chat {
+    min-height:0;
+  }
+  .handoff-connector {
+    margin:6px 0;
+    height:auto;
+  }
+  .connector-horizontal {
+    display:none;
+  }
+  .connector-vertical {
+    display:block;
+    width:28px;
+    height:42px;
+  }
+  .handoff-agents {
+    margin-top:0;
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:10px;
+  }
+  .handoff-agent {
+    height:52px;
+    padding:0 12px;
+    justify-content:center;
+    gap:8px;
+    font-size:14.5px;
+  }
+  .handoff-agent img {
+    width:20px;
+    height:20px;
+  }
+  .handoff-agent .agent-icon-opencode {
+    width:16px;
+    height:20px;
+  }
+}
+
+@media(max-width:520px) {
+  .handoff-chat-head {
+    height:54px;
+    padding:0 18px;
+    font-size:15.5px;
+  }
+  .handoff-chat-body {
+    padding:18px 18px 22px;
+    gap:15px;
+  }
+  .handoff-user-bubble {
+    font-size:15px;
+    padding:10px 14px;
+  }
+  .handoff-tool-row {
+    height:54px;
+    padding:0 12px 0 16px;
+  }
+  .handoff-wordmark {
+    height:16px;
+  }
+  .handoff-returned {
+    height:30px;
+    padding:0 11px 0 9px;
+    font-size:12.5px;
+  }
+  .handoff-reply p {
+    font-size:15.5px;
+  }
+  .handoff-agents {
+    grid-template-columns:1fr;
+    gap:8px;
+  }
+  .handoff-agent {
+    justify-content:flex-start;
+    padding:0 16px;
+    font-size:15px;
+  }
+}
+
 /* Conversation examples: two slow, opposing rows. Scrollable without JS. */
 .exchange-wall {
   padding:0 0 96px;
@@ -362,7 +624,7 @@ button[data-copied] .check-icon { display:block; }
   display:flex;
   align-items:center;
   gap:12px;
-  margin-bottom:20px;
+  margin-bottom:16px;
 }
 
 .exchange-card header img {
@@ -391,23 +653,28 @@ button[data-copied] .check-icon { display:block; }
 .exchange-card h3 {
   color:var(--ink);
   font-size:15px;
-  line-height:1.4;
-  font-weight:600;
+  line-height:1.35;
+  font-weight:560;
+  letter-spacing:-.015em;
 }
 
 .exchange-model {
   display:block;
-  margin-top:2px;
-  font-family:var(--mono);
-  font-size:11px;
-  line-height:1.4;
-  letter-spacing:.01em;
+  margin-top:1px;
+  font-size:13px;
+  line-height:1.35;
   color:var(--muted);
 }
 
+.exchange-request {
+  padding:13px 16px;
+  border-radius:16px 16px 16px 5px;
+  background:#f3f3f1;
+}
+
 .exchange-card p {
-  font-size:16px;
-  line-height:1.55;
+  font-size:15.5px;
+  line-height:1.52;
   text-wrap:pretty;
 }
 
@@ -415,10 +682,9 @@ button[data-copied] .check-icon { display:block; }
   display:flex;
   align-items:flex-start;
   gap:10px;
-  border-top:1px solid #ecece8;
-  padding-top:16px;
-  margin-top:18px;
-  color:var(--subtle);
+  padding-top:14px;
+  margin-top:6px;
+  color:var(--ink);
 }
 
 .exchange-reply>svg {
@@ -567,19 +833,6 @@ button[data-copied] .check-icon { display:block; }
   padding-bottom:80px;
 }
 
-.questions-intro {
-  display:flex;
-  flex-direction:column;
-  align-items:flex-start;
-  gap:28px;
-}
-
-.questions-mark {
-  width:112px;
-  height:auto;
-  opacity:.95;
-}
-
 .questions h2 {
   font:36px/1.2 var(--sans);
   letter-spacing:-.03em;
@@ -688,7 +941,6 @@ button[data-copied] .check-icon { display:block; }
   .exchange-wall { padding-bottom:64px; }
   .exchange-heading h2 { max-width:250px; }
   .questions { grid-template-columns:1fr; gap:36px; padding-top:42px; padding-bottom:55px; }
-  .questions-mark { display:none; }
   .questions h2 { font-size:32px; }
   .question-list { margin-top:-10px; }
   .question-list summary { font-size:15px; padding:20px 0; }

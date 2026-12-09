@@ -13,9 +13,9 @@ notices are included in `public/third-party-notices.txt`.
 
 ## Type, spacing, and color
 
-The site uses Geist for text and Martian Mono only for the page's own labels:
-figure titles, figure controls, and data. Their SIL Open Font License files
-are in `public/fonts`.
+The site uses Geist across the entire interface, prose, headings, and labels,
+reserving monospace strictly for literal code and command snippets. Its SIL Open
+Font License file is in `public/fonts`.
 
 `src/styles/site.css` defines the systems as tokens:
 
@@ -29,14 +29,12 @@ are in `public/fonts`.
 - Color: cool alabaster ground (`#f3f3f1`), pure white card surfaces (`#ffffff`),
   crisp ink (`#111111`), and quiet warm-neutral hairlines (`#e0e0dc`). Gray is
   for captions, notes, and inactive parts. Cobalt blue (`#0052d4`) marks
-  Ennodia's outgoing handoff path and editorial accents; sunshine yellow
-  (`#ffe047`) marks returned answers, active docs pages, and primary actions.
-  Agent logos render in ink from the agent font. The docs theme in
+  Ennodia's handoff connector and links; sunshine yellow (`#ffe047`) marks
+  returned findings, active docs pages, and primary actions. The docs theme in
   `src/styles/starlight.css` uses the same palette.
-- Surfaces & marks: generous rounded cards (`14px`–`24px`) paired with pill
-  controls (`999px`). Four original hand-inked marks live in
-  `docs/assets/marks/` (`relay-loop`, `second-opinion`, `compare-cards`,
-  `local-machine`, each with a `-dark` counterpart).
+- Surfaces & official marks: generous rounded cards (`14px`–`24px`) paired with
+  pill controls (`999px`). Visual explanations use the real chat interface and
+  official agent logos from `docs/assets/agents/`.
 
 ## Charts
 
@@ -113,7 +111,7 @@ The export sets `canonical_url` to the website article and keeps
 bun run --cwd website make:cover can-gemini-hear-this-file
 ```
 
-To regenerate the 1200 by 630 OpenGraph image (`public/og.png`) and the light and dark README handoff diagrams (`docs/assets/handoff-*.png`) from the custom monochrome ink marks in `docs/assets/marks/`:
+To regenerate the 1200 by 630 OpenGraph image (`public/og.png`) and the light and dark README chat-to-agent visuals (`docs/assets/handoff-*.png`) from the official wordmark and agent logos in `docs/assets/`:
 
 ```sh
 bun run --cwd website make:og
