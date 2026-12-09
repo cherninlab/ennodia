@@ -109,7 +109,7 @@ The export sets `canonical_url` to the website article and keeps
 bun run --cwd website make:cover can-gemini-hear-this-file
 ```
 
-To regenerate the 1200 by 630 OpenGraph image (`public/og.png`) and the light and dark README handoff diagrams (`docs/assets/handoff-*.png`):
+To regenerate the 1200 by 630 OpenGraph image (`public/og.png`) and the light and dark README handoff diagrams (`docs/assets/handoff-*.png`) from the custom monochrome ink marks in `docs/assets/marks/`:
 
 ```sh
 bun run --cwd website make:og
