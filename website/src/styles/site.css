@@ -15,8 +15,9 @@
      78  the opening line, once
 
    Color: running text is ink. Gray is for captions, notes, and parts of a
-   figure that are not in play. Olive means one thing: Ennodia's path, and
-   what comes back along it.
+   figure that are not in play. Cobalt blue means one thing: Ennodia's path,
+   and what comes back along it. Sunshine yellow highlights active state and
+   calls to action.
 
    Rhythm: spacing steps by 8px. Text sits on a 4px baseline: 16px text on
    24px lines, 13px text on 20px lines, 25px titles on 32px lines. */
@@ -62,23 +63,24 @@
   --size-page: 52px;
   --size-display: clamp(52px, 5.8vw, 78px);
 
-  --paper: #f6f4ee;
-  --card: #fffefa;
-  --ink: #000000;
-  --subtle: #666666;
+  --paper: #f3f3f1;
+  --card: #ffffff;
+  --ink: #111111;
+  --subtle: #5c5c58;
   /* Long reading: near ink, so eyes do not tire over many paragraphs. */
-  --reading: #262626;
-  --muted: #808080;
-  --line: #d8dad0;
-  --field-line: #adb6a5;
-  --hover: #eae9e0;
-  --accent: #4b5842;
-  --accent-wash: #e7ecbe;
+  --reading: #242422;
+  --muted: #84847f;
+  --line: #e0e0dc;
+  --field-line: #c8c8c2;
+  --hover: #ecece9;
+  --accent: #0052d4;
+  --accent-wash: #ffe047;
+  --accent-wash-line: #e4c11a;
 
-  /* Pipeline stages in order: one olive hue, dark to light. */
-  --stage-1: #2c3625;
-  --stage-2: #4f6339;
-  --stage-3: #7f975a;
+  /* Pipeline stages in order: one cobalt hue, dark to light. */
+  --stage-1: #003a99;
+  --stage-2: #0052d4;
+  --stage-3: #4c86e8;
 
   /* Spacing on a 4px base. Parts of one thing sit 4 to 16 apart, groups 24
      to 32, sections 64 to 96. The column gap is the questions section's 72. */
@@ -93,9 +95,9 @@
   --space-9: 96px;
   --column-gap: 72px;
 
-  /* Square corners everywhere: blocks meet at right angles. */
-  --radius: 0;
-  --radius-sm: 0;
+  /* Generous tactile card radii with pill controls. */
+  --radius: 20px;
+  --radius-sm: 12px;
   --gutter: 48px;
 }
 
@@ -286,16 +288,17 @@ a svg {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: 999px;
+  background: var(--card);
 }
 
 .segmented button {
   min-height: 30px;
-  padding: 0 11px;
+  padding: 0 13px;
   border: 0;
-  border-radius: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--subtle);
   transition: background-color 0.2s ease, color 0.2s ease;
@@ -308,7 +311,7 @@ a svg {
 .segmented button[aria-selected="true"],
 .segmented button[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--paper);
+  color: #ffffff;
 }
 
 /* Copy prompt */
@@ -322,18 +325,20 @@ a svg {
 .copy-address {
   display: flex;
   align-items: center;
-  border: 1px solid var(--field-line);
-  border-radius: var(--radius-sm);
+  gap: 12px;
+  padding: 6px 6px 6px 22px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
   background: var(--card);
 }
 
 .copy-address p {
   flex: 1;
   min-width: 0;
-  padding: var(--space-4) var(--space-5);
+  padding: 10px 0;
   color: var(--ink);
-  font-size: var(--size-body);
-  line-height: 1.6;
+  font-size: 15.5px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -344,19 +349,26 @@ a svg {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  align-self: stretch;
-  min-width: 88px;
-  padding: 0 var(--space-4);
-  border: 0;
-  border-left: 1px solid var(--field-line);
-  border-radius: 0;
+  flex-shrink: 0;
+  min-width: 92px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
   background: var(--ink);
-  color: var(--paper);
+  color: #ffffff;
   font: 500 var(--size-small)/1 var(--sans);
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .copy-address button:hover {
-  background: #222222;
+  background: #262624;
+}
+
+.copy-address button[data-copied] {
+  background: var(--accent-wash);
+  border-color: var(--accent-wash-line);
+  color: var(--ink);
 }
 
 .check-icon,
@@ -413,27 +425,43 @@ a svg {
 }
 
 .site-header nav {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 28px;
+  gap: 4px;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
   font-size: var(--size-small);
 }
 
 .site-header nav a {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--subtle);
+  transition: background-color 0.16s ease, color 0.16s ease;
 }
 
-.site-header nav a:hover,
-.site-header nav a[aria-current="page"] {
+.site-header nav a:hover {
+  background: var(--hover);
   color: var(--ink);
+  text-decoration: none;
+}
+
+.site-header nav a[aria-current="page"] {
+  background: var(--accent-wash);
+  color: var(--ink);
+  font-weight: 500;
 }
 
 /* Footer */
 
 .site-footer {
-  padding-top: 44px;
+  padding-top: 48px;
   border-top: 1px solid var(--line);
 }
 
@@ -454,14 +482,26 @@ a svg {
 .star-link {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  padding: 13px 22px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--accent-wash);
   color: var(--ink);
-  font-size: var(--size-small);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, transform 0.16s ease;
 }
 
-/* Olive marks Ennodia's path, so the star stays in ink. */
+.star-link:hover {
+  background: #ffd61f;
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
 .star-link svg:first-child {
-  fill: none;
+  fill: var(--ink);
   stroke: var(--ink);
 }
 
@@ -498,7 +538,16 @@ a svg {
   }
 
   .site-header nav {
-    gap: 20px;
+    gap: 2px;
+  }
+
+  .site-header nav a {
+    padding: 0 11px;
+  }
+
+  .copy-address {
+    border-radius: 22px;
+    padding: 6px 6px 6px 16px;
   }
 
   .footer-note {

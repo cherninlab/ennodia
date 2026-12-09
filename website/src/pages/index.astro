@@ -4,6 +4,7 @@ import ExchangeWall from "../components/ExchangeWall.astro";
 import { exchangeListSchema } from "../data/exchange-schema";
 import { ArrowUpRight, Check, ChevronDown, Copy, Star } from "@lucide/astro";
 import logo from "../../../docs/assets/logo.svg?url";
+import secondOpinionMark from "../../../docs/assets/marks/second-opinion.png?url";
 import claude from "../../../docs/assets/agents/claudecode-color.svg?url";
 import codex from "../../../docs/assets/agents/codex-color.svg?url";
 import opencode from "../../../docs/assets/agents/opencode-light.svg?url";
@@ -38,7 +39,7 @@ const questions = [
   <meta name="description" content={description} />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="canonical" href={site.toString()} />
-  <meta name="theme-color" content="#f6f4ee" />
+  <meta name="theme-color" content="#f3f3f1" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Ennodia" />
   <meta property="og:title" content={title} />
@@ -58,6 +59,7 @@ const questions = [
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header wrap">
     <nav aria-label="Main navigation">
+      <a href="/articles/">Articles</a>
       <a href="/docs/">Docs</a>
       <a href="https://github.com/cherninlab/ennodia">GitHub <ArrowUpRight size={14} aria-hidden="true" /></a>
     </nav>
@@ -70,7 +72,11 @@ const questions = [
         <h2 id="try-title">Just ask your agent:</h2>
         <div class="copy-address">
           <p id="setup-prompt">{setupPrompt}</p>
-          <button type="button" data-copy-target="setup-prompt" aria-label="Copy setup prompt"><Copy class="copy-icon" size={21} aria-hidden="true" /><Check class="check-icon" size={21} aria-hidden="true" /></button>
+          <button type="button" data-copy-target="setup-prompt" aria-label="Copy setup prompt">
+            <Copy class="copy-icon" size={16} aria-hidden="true" />
+            <Check class="check-icon" size={16} aria-hidden="true" />
+            <span class="copy-text">Copy</span>
+          </button>
         </div>
         <span class="copy-feedback" role="status" aria-live="polite"></span>
         <p class="intro-note">Free, open source, and runs on your computer.</p>
@@ -80,7 +86,10 @@ const questions = [
     <ExchangeWall />
 
     <section class="questions wrap" aria-labelledby="questions-title">
-      <h2 id="questions-title">Good to know.</h2>
+      <div class="questions-intro">
+        <h2 id="questions-title">Good to know</h2>
+        <img class="questions-mark" src={secondOpinionMark} alt="" width="112" height="71" aria-hidden="true" />
+      </div>
       <div class="question-list">
         <details>
           <summary>Which tools can I use?<ChevronDown size={20} aria-hidden="true" /></summary>

@@ -18,6 +18,7 @@ const list = exchangeListSchema(site);
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#f3f3f1" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Ennodia" />
     <meta property="og:title" content={title} />
@@ -35,7 +36,7 @@ const list = exchangeListSchema(site);
   <body>
     <main class="exchange-records wrap">
       <a class="text-link" href="/">← Back to Ennodia</a>
-      <h1>Conversations between AI tools.</h1>
+      <h1>Conversations between AI tools</h1>
       <p>Cards with replies condense recorded Ennodia runs. They are edited summaries, not verbatim chat transcripts. Private files and local paths are omitted.</p>
       <p>Request-only cards are illustrative prompts for other configurations. They have no recorded result. Their model assignments are examples, not availability guarantees.</p>
       {exchanges.map(exchange => <article id={exchange.id}>
