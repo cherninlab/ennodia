@@ -135,7 +135,7 @@
 .prose code {
   overflow-wrap: anywhere;
   padding: 0.12em 0.42em;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 6px;
   background: var(--hover);
   color: var(--ink);
@@ -148,9 +148,10 @@
 .prose pre {
   overflow-x: auto;
   padding: 16px 18px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--card) !important;
+  background: var(--card-grad) !important;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.04);
   font-size: var(--size-small);
   line-height: 1.6;
 }
@@ -169,11 +170,12 @@
 .prose table {
   display: block;
   overflow-x: auto;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius);
   border-collapse: separate;
   border-spacing: 0;
-  background: var(--card);
+  background: var(--card-grad);
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.04);
   font-size: var(--size-body);
   line-height: 1.5;
 }
@@ -252,9 +254,10 @@
 
 .prose .data-figure {
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--card);
+  background: var(--card-grad);
+  box-shadow: 0 8px 24px -8px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.04);
   font-size: var(--size-body);
   line-height: 1.5;
 }
@@ -408,9 +411,10 @@
 }
 
 .prose details {
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--card);
+  background: var(--card-grad);
+  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.04);
   font-size: var(--size-body);
 }
 

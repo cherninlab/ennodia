@@ -283,9 +283,10 @@ a svg {
   flex-wrap: wrap;
   gap: 2px;
   padding: 4px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 999px;
-  background: var(--card);
+  background: var(--card-grad);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.04);
 }
 
 .segmented button {
@@ -320,11 +321,11 @@ a svg {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 6px 6px 22px;
-  border: 1.5px solid #1e293b;
-  border-radius: 999px;
+  padding: 6px 6px 6px 20px;
+  border: 0;
+  border-radius: 18px;
   background: var(--card-grad);
-  box-shadow: 0 10px 28px -10px rgba(15, 23, 42, 0.12), 0 2px 6px -2px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow: 0 14px 36px -12px rgba(15, 23, 42, 0.13), 0 3px 10px -2px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff;
 }
 
 .copy-address p {
@@ -348,13 +349,13 @@ a svg {
   min-width: 92px;
   min-height: 44px;
   padding: 0 18px;
-  border: 1px solid #0f172a;
-  border-radius: 999px;
+  border: 0;
+  border-radius: 13px;
   background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(15, 23, 42, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 10px -2px rgba(15, 23, 42, 0.26);
   color: #ffffff;
   font: 500 var(--size-small)/1 var(--sans);
-  transition: filter 0.16s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  transition: filter 0.16s ease, background 0.16s ease, color 0.16s ease;
 }
 
 .copy-address button:hover {
@@ -363,8 +364,7 @@ a svg {
 
 .copy-address button[data-copied] {
   background: var(--accent-wash-grad);
-  border-color: var(--accent-wash-line);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 8px rgba(217, 155, 0, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 12px -2px rgba(217, 155, 0, 0.32);
   color: var(--ink);
 }
 
@@ -426,17 +426,17 @@ a svg {
   align-items: center;
   gap: 4px;
   padding: 5px 6px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 999px;
   background: var(--card-grad);
-  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.04), inset 0 1px 0 #ffffff;
   font-size: var(--size-small);
 }
 
 .site-header nav a {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   min-height: 32px;
   padding: 0 14px;
   border-radius: 999px;
@@ -483,10 +483,10 @@ a svg {
   align-items: center;
   gap: 9px;
   padding: 13px 22px;
-  border: 1px solid var(--accent-wash-line);
+  border: 0;
   border-radius: 999px;
   background: var(--accent-wash-grad);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 18px -4px rgba(217, 155, 0, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 18px -4px rgba(217, 155, 0, 0.36);
   color: #111827;
   font-size: 14px;
   font-weight: 560;
@@ -501,7 +501,7 @@ a svg {
 }
 
 .star-link svg:first-child {
-  fill: #111827;
+  fill: none;
   stroke: #111827;
 }
 
@@ -546,7 +546,7 @@ a svg {
   }
 
   .copy-address {
-    border-radius: 22px;
+    border-radius: 16px;
     padding: 6px 6px 6px 16px;
   }
 

@@ -224,18 +224,18 @@ starlight-theme-select {
 }
 
 .sl-markdown-content code:not(:where(.not-content *)) {
-  border: 1px solid #dce2ec;
+  border: 0;
   border-radius: 6px;
-  padding: 0.12em 0.4em;
+  padding: 0.14em 0.44em;
   background: #edf1f6;
   color: #0f172a;
 }
 
 .sl-markdown-content pre:not(:where(.not-content *)) {
-  border: 1px solid #dce2ec;
-  border-radius: 14px;
+  border: 0;
+  border-radius: 16px;
   background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%);
-  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.04);
   color: #1e293b;
 }
 
@@ -249,11 +249,11 @@ starlight-theme-select {
 .expressive-code {
   --ec-codeBg: #ffffff !important;
   --ec-codeFg: #1e293b !important;
-  --ec-brdCol: #dce2ec !important;
+  --ec-brdCol: transparent !important;
   --ec-frm-edBg: #edf1f6 !important;
   --ec-frm-edActTabBg: #ffffff !important;
   --ec-frm-edActTabIndTopCol: #0052d4 !important;
-  --ec-frm-edTabBarBrdCol: #dce2ec !important;
+  --ec-frm-edTabBarBrdCol: rgba(15, 23, 42, 0.06) !important;
   --ec-tm-lineBg: transparent !important;
   --ec-tm-lineBrdCol: transparent !important;
 }
@@ -261,8 +261,8 @@ starlight-theme-select {
 .expressive-code .frame pre,
 .expressive-code pre {
   background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%) !important;
-  border-color: #dce2ec !important;
-  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03) !important;
+  border: 0 !important;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.04) !important;
 }
 
 .expressive-code pre,
@@ -274,10 +274,10 @@ starlight-theme-select {
 
 .expressive-code .copy button {
   opacity: 1 !important;
-  background: #ffffff !important;
-  border-color: #d0d7e2 !important;
+  background: #f1f4f9 !important;
+  border: 0 !important;
   border-radius: 8px !important;
-  color: #0f172a !important;
+  color: #334155 !important;
 }
 
 .expressive-code .copy button:focus-visible {
@@ -303,15 +303,16 @@ starlight-theme-select {
 }
 
 .pagination-links a {
-  border-color: #dce2ec !important;
+  border: 0 !important;
   border-radius: 16px !important;
   background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%);
-  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.05) !important;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.04) !important;
+  transition: box-shadow 0.16s ease, transform 0.16s ease;
 }
 
 .pagination-links a:hover {
-  border-color: #0f172a !important;
+  box-shadow: 0 10px 26px -8px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.08) !important;
+  transform: translateY(-1px);
 }
 
 @media (max-width: 50rem) {
@@ -330,10 +331,10 @@ starlight-theme-select {
 
 /* Pill controls and clean tactile card corners across Starlight components. */
 site-search button {
+  border: 0 !important;
   border-radius: 999px !important;
   background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%) !important;
-  border-color: #d6dde8 !important;
-  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.05) !important;
+  box-shadow: 0 3px 12px -3px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.05) !important;
 }
 
 site-search kbd {

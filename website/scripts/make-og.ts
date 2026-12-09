@@ -58,20 +58,20 @@ if (githubOut) {
 }
 
 await renderPng({
-  html: buildTriptychHtml({ width: 1080, height: 500, theme: "light", scale: 0.9 }),
+  html: buildTriptychHtml({ width: 1080, height: 490, theme: "light", scale: 0.9 }),
   width: 1080,
-  height: 500,
+  height: 490,
   outWidth: 2160,
-  outHeight: 1000,
+  outHeight: 980,
   outPath: path.join(repoRoot, "docs", "assets", "handoff-light.png"),
 });
 
 await renderPng({
-  html: buildTriptychHtml({ width: 1080, height: 500, theme: "dark", scale: 0.9 }),
+  html: buildTriptychHtml({ width: 1080, height: 490, theme: "dark", scale: 0.9 }),
   width: 1080,
-  height: 500,
+  height: 490,
   outWidth: 2160,
-  outHeight: 1000,
+  outHeight: 980,
   outPath: path.join(repoRoot, "docs", "assets", "handoff-dark.png"),
 });
 
@@ -143,72 +143,60 @@ function buildTriptychHtml({
   const isDark = theme === "dark";
   const c = isDark
     ? {
-        canvasBg: "radial-gradient(ellipse at 50% 0%, #141b26 0%, #0b0f17 75%)",
-        trayBg: "linear-gradient(180deg, #1b2433 0%, #131a26 100%)",
-        trayBorder: "#2d3a4f",
-        trayShadow:
-          "0 28px 64px -16px rgba(0, 0, 0, 0.65), 0 8px 20px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
-        sideTrayBg: "linear-gradient(180deg, #151c27 0%, #101620 100%)",
-        sideTrayBorder: "#232e40",
-        sideTrayShadow: "0 18px 40px -14px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.04)",
-        windowBg: "linear-gradient(180deg, #171f2c 0%, #121823 100%)",
-        windowBorder: "#273245",
-        sideWindowBg: "linear-gradient(180deg, #131a24 0%, #0f151e 100%)",
-        sideWindowBorder: "#1f2938",
-        divider: "#232e40",
+        canvasBg: "radial-gradient(ellipse at 50% 0%, #151c28 0%, #0b0f17 78%)",
+        heroBg: "linear-gradient(180deg, #192231 0%, #131a26 100%)",
+        heroShadow:
+          "0 30px 68px -18px rgba(0, 0, 0, 0.72), 0 8px 22px -6px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
+        sideBg: "linear-gradient(180deg, #131a25 0%, #0f151f 100%)",
+        sideShadow:
+          "0 18px 40px -16px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.05)",
+        divider: "rgba(255, 255, 255, 0.07)",
         ink: "#f1f5f9",
         subtleInk: "#cbd5e1",
-        bubbleBg: "linear-gradient(180deg, #242f42 0%, #1d2636 100%)",
-        bubbleBorder: "#303e56",
-        toolBg: "linear-gradient(180deg, #1f293a 0%, #18202e 100%)",
-        toolBorder: "#35455e",
+        bubbleBg: "linear-gradient(180deg, #253145 0%, #1e2839 100%)",
+        toolBg: "linear-gradient(180deg, #212c3f 0%, #1b2435 100%)",
         toolShadow:
-          "0 10px 26px -6px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.07)",
-        sep: "#324056",
+          "0 12px 28px -8px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
+        arrow: "#5b9dff",
         quoteBar: "linear-gradient(180deg, #4b91ff 0%, #1e6bff 100%)",
-        composerBg: "linear-gradient(180deg, #111722 0%, #151c28 100%)",
-        composerBorder: "#283447",
-        sendIcon: "#64748b",
-        skelA: "#222d3e",
-        skelB: "#1b2433",
+        composerBg: "#101621",
+        sendBg: "#253145",
+        sendStroke: "#cbd5e1",
+        skelA: "#222d3f",
+        skelB: "#1a2333",
         opencode: assets.opencodeDark,
       }
     : {
-        canvasBg: "radial-gradient(ellipse at 50% 0%, #ffffff 0%, #f3f5f8 68%, #edf1f6 100%)",
-        trayBg: "linear-gradient(180deg, #f3f6fa 0%, #e6ebf2 100%)",
-        trayBorder: "#cfd7e3",
-        trayShadow:
-          "0 28px 64px -18px rgba(15, 23, 42, 0.14), 0 8px 22px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)",
-        sideTrayBg: "linear-gradient(180deg, #f7f9fb 0%, #edf1f6 100%)",
-        sideTrayBorder: "#dce2eb",
-        sideTrayShadow:
-          "0 16px 36px -14px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.88)",
-        windowBg: "linear-gradient(180deg, #ffffff 0%, #f7f9fc 100%)",
-        windowBorder: "#e2e7f0",
-        sideWindowBg: "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)",
-        sideWindowBorder: "#e6ebf2",
-        divider: "#e9edf4",
+        canvasBg: "radial-gradient(ellipse at 50% 0%, #ffffff 0%, #f2f5f9 72%, #ebeff5 100%)",
+        heroBg: "linear-gradient(180deg, #ffffff 0%, #f8fafd 100%)",
+        heroShadow:
+          "0 30px 68px -20px rgba(15, 23, 42, 0.14), 0 8px 24px -8px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.05), inset 0 1px 0 #ffffff",
+        sideBg: "linear-gradient(180deg, #fafbfd 0%, #f3f6fa 100%)",
+        sideShadow:
+          "0 18px 40px -16px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.04)",
+        divider: "rgba(15, 23, 42, 0.06)",
         ink: "#0f172a",
         subtleInk: "#334155",
-        bubbleBg: "linear-gradient(180deg, #eef1f6 0%, #e4e9f1 100%)",
-        bubbleBorder: "#dce2ec",
+        bubbleBg: "linear-gradient(180deg, #eef2f7 0%, #e6ebf2 100%)",
         toolBg: "linear-gradient(180deg, #ffffff 0%, #f8fafd 100%)",
-        toolBorder: "#d7dfe9",
         toolShadow:
-          "0 10px 26px -6px rgba(15, 23, 42, 0.10), 0 2px 6px -1px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 1)",
-        sep: "#dbe2ec",
+          "0 12px 28px -8px rgba(15, 23, 42, 0.11), 0 2px 6px -1px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.05), inset 0 1px 0 #ffffff",
+        arrow: "#0052d4",
         quoteBar: "linear-gradient(180deg, #2575fc 0%, #0052d4 100%)",
-        composerBg: "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)",
-        composerBorder: "#dce3ed",
-        sendIcon: "#94a3b8",
-        skelA: "#e4e9f0",
+        composerBg: "#f1f4f9",
+        sendBg: "#e2e8f0",
+        sendStroke: "#475569",
+        skelA: "#e3e8f0",
         skelB: "#edf1f6",
         opencode: assets.opencodeLight,
       };
 
-  // Symmetrical 1200x456 logical stage:
-  // Center hero tray (640px) flanked symmetrically by left & right peeking trays (250px visible each)
-  // separated by 30px crisp gutters.
+  // Single surface per window (no redundant outer tray box wrapping a bordered inner window).
+  // Optically balanced official logos:
+  // - claude (24x15 ink): 34px width
+  // - codex (18x18 circular ink): 38px in side window, 34px inline
+  // - antigravity (22x22 triangular ink): 32px
+  // - opencode (full-bleed heavy dark rect): 24x29px
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -242,37 +230,28 @@ function buildTriptychHtml({
     position: relative;
     flex-shrink: 0;
     width: 1200px;
-    height: 456px;
+    height: 432px;
     transform: scale(${scale});
     transform-origin: center center;
   }
 
-  /* Symmetrical side peeking trays */
-  .side-tray {
-    position: absolute;
-    top: 8px;
-    width: 320px;
-    height: 440px;
-    padding: 18px;
-    border-radius: 26px;
-    background: ${c.sideTrayBg};
-    border: 1px solid ${c.sideTrayBorder};
-    box-shadow: ${c.sideTrayShadow};
-  }
-  .side-tray-left { left: -78px; }
-  .side-tray-right { right: -78px; }
-
+  /* Left & right peeking agent windows: single clean surface, zero redundant outer trays or borders */
   .side-window {
-    width: 100%;
-    height: 100%;
-    border-radius: 18px;
-    background: ${c.sideWindowBg};
-    border: 1px solid ${c.sideWindowBorder};
+    position: absolute;
+    top: 12px;
+    width: 312px;
+    height: 408px;
+    border-radius: 24px;
+    background: ${c.sideBg};
+    box-shadow: ${c.sideShadow};
     overflow: hidden;
   }
+  .side-left { left: -74px; }
+  .side-right { right: -74px; }
+
   .side-head {
     height: 70px;
-    padding: 0 26px;
+    padding: 0 28px;
     border-bottom: 1px solid ${c.divider};
     display: flex;
     align-items: center;
@@ -281,26 +260,18 @@ function buildTriptychHtml({
   .side-head-left { justify-content: flex-end; }
   .side-head-right { justify-content: flex-start; }
 
-  .side-icon {
-    width: 38px;
-    height: 38px;
-    display: flex;
+  .logo-slot {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }
-  .side-icon svg {
-    width: 36px;
-    height: 36px;
-    display: block;
-  }
-  .side-icon-opencode svg {
-    width: 28px;
-    height: 34px;
-  }
+  .logo-codex-lg svg { width: 38px; height: 38px; display: block; }
+  .logo-antigravity-lg svg { width: 31px; height: 31px; display: block; }
+  .logo-opencode-lg svg { width: 23px; height: 28px; display: block; }
 
   .side-body {
-    padding: 28px 26px;
+    padding: 28px;
     display: flex;
     flex-direction: column;
     gap: 26px;
@@ -317,51 +288,30 @@ function buildTriptychHtml({
   }
   .skel-line.soft { background: ${c.skelB}; }
 
-  /* Center Hero Tray & Chat Window */
-  .hero-tray {
+  /* Center hero Claude Code chat window: one clean elevated surface */
+  .hero-window {
     position: absolute;
     left: 284px;
     top: 0;
     width: 632px;
-    height: 456px;
-    padding: 20px;
-    border-radius: 28px;
-    background: ${c.trayBg};
-    border: 1.25px solid ${c.trayBorder};
-    box-shadow: ${c.trayShadow};
-  }
-  .hero-window {
-    width: 100%;
-    height: 100%;
-    border-radius: 20px;
-    background: ${c.windowBg};
-    border: 1px solid ${c.windowBorder};
+    height: 432px;
+    border-radius: 26px;
+    background: ${c.heroBg};
+    box-shadow: ${c.heroShadow};
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
   .chat-head {
-    height: 70px;
-    padding: 0 26px;
+    height: 72px;
+    padding: 0 28px;
     border-bottom: 1px solid ${c.divider};
     display: flex;
     align-items: center;
     gap: 14px;
     flex-shrink: 0;
   }
-  .claude-icon {
-    width: 34px;
-    height: 34px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .claude-icon svg {
-    width: 34px;
-    height: 34px;
-    display: block;
-  }
+  .logo-claude svg { width: 34px; height: 34px; display: block; }
   .chat-title {
     font-size: 20px;
     font-weight: 590;
@@ -371,18 +321,18 @@ function buildTriptychHtml({
 
   .chat-body {
     flex: 1;
-    padding: 24px 26px 22px;
+    padding: 26px 28px 24px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
   }
 
+  /* Tinted user chat bubble: fill only, zero border */
   .user-bubble {
     align-self: flex-end;
     padding: 13px 20px;
     border-radius: 18px 18px 5px 18px;
     background: ${c.bubbleBg};
-    border: 1px solid ${c.bubbleBorder};
     font-size: 17.5px;
     font-weight: 440;
     line-height: 1.3;
@@ -390,13 +340,12 @@ function buildTriptychHtml({
     color: ${c.ink};
   }
 
-  /* Lifted tactile inline Ennodia tool card */
+  /* Lifted inline Ennodia tool card: elevation only, crisp cobalt arrow showing delegation */
   .tool-card {
-    height: 64px;
-    padding: 0 14px 0 20px;
-    border-radius: 16px;
+    height: 66px;
+    padding: 0 14px 0 22px;
+    border-radius: 17px;
     background: ${c.toolBg};
-    border: 1.25px solid ${c.toolBorder};
     box-shadow: ${c.toolShadow};
     display: flex;
     align-items: center;
@@ -406,11 +355,11 @@ function buildTriptychHtml({
   .tool-left {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
   }
   .ennodia-mark {
-    width: 96px;
-    height: 20px;
+    width: 98px;
+    height: 21px;
     color: ${c.ink};
     display: flex;
     align-items: center;
@@ -420,45 +369,33 @@ function buildTriptychHtml({
     height: 100%;
     display: block;
   }
-  .tool-sep {
-    width: 1px;
-    height: 26px;
-    background: ${c.sep};
+  .tool-arrow {
+    color: ${c.arrow};
+    display: inline-flex;
+    align-items: center;
   }
   .tool-agent {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 17.5px;
-    font-weight: 540;
+    gap: 9px;
+    font-size: 18px;
+    font-weight: 550;
     letter-spacing: -0.015em;
     color: ${c.subtleInk};
   }
-  .tool-agent-icon {
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .tool-agent-icon svg {
-    width: 32px;
-    height: 32px;
-    display: block;
-  }
+  .logo-codex-inline svg { width: 34px; height: 34px; display: block; }
 
+  /* Golden returned badge: vibrant gradient + warm glow only, zero outline border */
   .status-pill {
     height: 36px;
-    padding: 0 15px 0 12px;
+    padding: 0 15px 0 13px;
     border-radius: 999px;
     background: linear-gradient(180deg, #ffe24a 0%, #ffc41f 100%);
-    border: 1px solid #e2ab12;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 8px rgba(217, 155, 0, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 12px -2px rgba(217, 155, 0, 0.34);
     color: #111827;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     font-size: 14.5px;
     font-weight: 560;
     letter-spacing: -0.01em;
@@ -485,16 +422,24 @@ function buildTriptychHtml({
     color: ${c.ink};
   }
 
-  /* Authentic quiet bottom chat composer */
+  /* Quiet tinted chat composer well: fill only, modern circular ArrowUp send icon */
   .composer {
-    height: 46px;
-    padding: 0 16px;
-    border-radius: 14px;
+    height: 48px;
+    padding: 0 8px 0 18px;
+    border-radius: 15px;
     background: ${c.composerBg};
-    border: 1px solid ${c.composerBorder};
     display: flex;
     align-items: center;
     justify-content: flex-end;
+  }
+  .send-circle {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: ${c.sendBg};
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 </style>
 </head>
@@ -502,89 +447,88 @@ function buildTriptychHtml({
   <div class="canvas">
     <div class="stage">
       <!-- Left peeking agent window: Codex -->
-      <div class="side-tray side-tray-left">
-        <div class="side-window">
-          <div class="side-head side-head-left">
-            <span class="side-icon">${assets.codexLeft}</span>
+      <div class="side-window side-left">
+        <div class="side-head side-head-left">
+          <span class="logo-slot logo-codex-lg">${assets.codexLeft}</span>
+        </div>
+        <div class="side-body">
+          <div class="skel-group">
+            <div class="skel-line" style="width: 78%;"></div>
+            <div class="skel-line soft" style="width: 92%;"></div>
+            <div class="skel-line" style="width: 68%;"></div>
+            <div class="skel-line soft" style="width: 84%;"></div>
           </div>
-          <div class="side-body">
-            <div class="skel-group">
-              <div class="skel-line" style="width: 78%;"></div>
-              <div class="skel-line soft" style="width: 92%;"></div>
-              <div class="skel-line" style="width: 68%;"></div>
-              <div class="skel-line soft" style="width: 84%;"></div>
-            </div>
-            <div class="skel-group">
-              <div class="skel-line soft" style="width: 72%;"></div>
-              <div class="skel-line" style="width: 88%;"></div>
-              <div class="skel-line soft" style="width: 58%;"></div>
-            </div>
+          <div class="skel-group">
+            <div class="skel-line soft" style="width: 72%;"></div>
+            <div class="skel-line" style="width: 88%;"></div>
+            <div class="skel-line soft" style="width: 58%;"></div>
           </div>
         </div>
       </div>
 
       <!-- Center active chat window: Claude Code + inline Ennodia -->
-      <div class="hero-tray">
-        <div class="hero-window">
-          <div class="chat-head">
-            <span class="claude-icon">${assets.claude}</span>
-            <span class="chat-title">Claude Code</span>
-          </div>
+      <div class="hero-window">
+        <div class="chat-head">
+          <span class="logo-slot logo-claude">${assets.claude}</span>
+          <span class="chat-title">Claude Code</span>
+        </div>
 
-          <div class="chat-body">
-            <div class="user-bubble">Get Codex’s opinion on this patch</div>
+        <div class="chat-body">
+          <div class="user-bubble">Get Codex’s opinion on this patch</div>
 
-            <div class="tool-card">
-              <div class="tool-left">
-                <span class="ennodia-mark">${assets.logo}</span>
-                <span class="tool-sep" aria-hidden="true"></span>
-                <span class="tool-agent">
-                  <span class="tool-agent-icon">${assets.codexInline}</span>
-                  <span>Codex</span>
-                </span>
-              </div>
-              <span class="status-pill">
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <circle cx="8" cy="8" r="6.75" stroke="#111827" stroke-width="1.5"/>
-                  <path d="M5.2 8.2 L7.1 10.1 L10.9 6.1" stroke="#111827" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <div class="tool-card">
+            <div class="tool-left">
+              <span class="ennodia-mark">${assets.logo}</span>
+              <span class="tool-arrow" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
                 </svg>
-                Returned
+              </span>
+              <span class="tool-agent">
+                <span class="logo-slot logo-codex-inline">${assets.codexInline}</span>
+                <span>Codex</span>
               </span>
             </div>
-
-            <div class="reply-row">
-              <span class="quote-bar" aria-hidden="true"></span>
-              <p class="reply-text">A long patch can lose its beginning without warning.</p>
-            </div>
-
-            <div class="composer" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
-                <path d="M3.2 4.2 L16.8 10 L3.2 15.8 L5.6 10 Z" fill="${c.sendIcon}"/>
+            <span class="status-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
               </svg>
-            </div>
+              Returned
+            </span>
+          </div>
+
+          <div class="reply-row">
+            <span class="quote-bar" aria-hidden="true"></span>
+            <p class="reply-text">A long patch can lose its beginning without warning.</p>
+          </div>
+
+          <div class="composer" aria-hidden="true">
+            <span class="send-circle">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${c.sendStroke}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>
+              </svg>
+            </span>
           </div>
         </div>
       </div>
 
       <!-- Right peeking agent window: Antigravity + OpenCode -->
-      <div class="side-tray side-tray-right">
-        <div class="side-window">
-          <div class="side-head side-head-right">
-            <span class="side-icon">${assets.antigravity}</span>
-            <span class="side-icon side-icon-opencode">${c.opencode}</span>
+      <div class="side-window side-right">
+        <div class="side-head side-head-right">
+          <span class="logo-slot logo-antigravity-lg">${assets.antigravity}</span>
+          <span class="logo-slot logo-opencode-lg">${c.opencode}</span>
+        </div>
+        <div class="side-body">
+          <div class="skel-group">
+            <div class="skel-line" style="width: 64%;"></div>
+            <div class="skel-line soft" style="width: 86%;"></div>
+            <div class="skel-line" style="width: 74%;"></div>
           </div>
-          <div class="side-body">
-            <div class="skel-group">
-              <div class="skel-line" style="width: 64%;"></div>
-              <div class="skel-line soft" style="width: 86%;"></div>
-              <div class="skel-line" style="width: 74%;"></div>
-            </div>
-            <div class="skel-group">
-              <div class="skel-line soft" style="width: 82%;"></div>
-              <div class="skel-line" style="width: 66%;"></div>
-              <div class="skel-line soft" style="width: 76%;"></div>
-              <div class="skel-line" style="width: 52%;"></div>
-            </div>
+          <div class="skel-group">
+            <div class="skel-line soft" style="width: 82%;"></div>
+            <div class="skel-line" style="width: 66%;"></div>
+            <div class="skel-line soft" style="width: 76%;"></div>
+            <div class="skel-line soft" style="width: 52%;"></div>
           </div>
         </div>
       </div>
