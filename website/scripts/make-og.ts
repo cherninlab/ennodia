@@ -1,5 +1,5 @@
 // Renders Ennodia's OpenGraph card (1200x630), optional GitHub social preview
-// (1280x640), and README handoff diagrams (light and dark) with headless Chrome.
+// (1280x640), and README handoff visuals (light and dark) with headless Chrome.
 //
 //   bun run --cwd website make:og
 //   bun run --cwd website make:og --github /path/to/github-social-preview.png
@@ -22,16 +22,18 @@ const githubOut =
     ? path.resolve(args[githubFlagIndex + 1]!)
     : null;
 
-const logoSvg = await readSvg("docs/assets/logo.svg");
-const claudeSvg = await readSvg("docs/assets/agents/claudecode-color.svg");
-const codexSvg = await readSvg("docs/assets/agents/codex-transparent.svg");
-const opencodeLightSvg = await readSvg("docs/assets/agents/opencode-light.svg");
-const opencodeDarkSvg = await readSvg("docs/assets/agents/opencode-dark.svg");
-const antigravitySvg = await readSvg("docs/assets/agents/antigravity-color.svg");
-const kiloSvg = await readSvg("docs/assets/agents/kilocode.svg");
-const kiroSvg = await readSvg("docs/assets/agents/kiro-color.svg");
-const clineSvg = await readSvg("docs/assets/agents/cline.svg");
-const hermesSvg = await readSvg("docs/assets/agents/hermesagent.svg");
+const logoSvg = (await readFile(path.join(repoRoot, "docs/assets/logo.svg"), "utf8")).trim();
+
+const marks = {
+  handoffLight: await readDataUri("docs/assets/marks/handoff.png"),
+  handoffDark: await readDataUri("docs/assets/marks/handoff-dark.png"),
+  peekingLight: await readDataUri("docs/assets/marks/peeking-orb.png"),
+  peekingDark: await readDataUri("docs/assets/marks/peeking-orb-dark.png"),
+  trioLight: await readDataUri("docs/assets/marks/compare-trio.png"),
+  trioDark: await readDataUri("docs/assets/marks/compare-trio-dark.png"),
+  lensLight: await readDataUri("docs/assets/marks/lens-eye.png"),
+  lensDark: await readDataUri("docs/assets/marks/lens-eye-dark.png"),
+};
 
 await renderPng({
   html: buildOgHtml({ width: 1200, height: 630 }),
@@ -55,24 +57,25 @@ if (githubOut) {
 
 await renderPng({
   html: buildHandoffHtml({ theme: "light" }),
-  width: 1000,
-  height: 326,
-  outWidth: 2000,
-  outHeight: 652,
+  width: 1040,
+  height: 392,
+  outWidth: 2080,
+  outHeight: 784,
   outPath: path.join(repoRoot, "docs", "assets", "handoff-light.png"),
 });
 
 await renderPng({
   html: buildHandoffHtml({ theme: "dark" }),
-  width: 1000,
-  height: 326,
-  outWidth: 2000,
-  outHeight: 652,
+  width: 1040,
+  height: 392,
+  outWidth: 2080,
+  outHeight: 784,
   outPath: path.join(repoRoot, "docs", "assets", "handoff-dark.png"),
 });
 
-async function readSvg(relPath: string): Promise<string> {
-  return (await readFile(path.join(repoRoot, relPath), "utf8")).trim();
+async function readDataUri(relPath: string): Promise<string> {
+  const bytes = await readFile(path.join(repoRoot, relPath));
+  return `data:image/png;base64,${bytes.toString("base64")}`;
 }
 
 async function renderPng(options: {
@@ -129,9 +132,58 @@ async function renderPng(options: {
   }
 }
 
+function dotMatrixSvg(options: {
+  columns: number[];
+  splitIndex: number;
+  dotR: number;
+  gapX: number;
+  gapY: number;
+  mutedColor: string;
+  activeColor: string;
+}): string {
+  const maxRows = Math.max(...options.columns);
+  const width = (options.columns.length - 1) * options.gapX + options.dotR * 2 + 2;
+  const height = (maxRows - 1) * options.gapY + options.dotR * 2 + 2;
+  const circles: string[] = [];
+
+  options.columns.forEach((count, colIndex) => {
+    const cx = options.dotR + 1 + colIndex * options.gapX;
+    const isActive = colIndex >= options.splitIndex;
+    const baseColor = isActive ? options.activeColor : options.mutedColor;
+    // Fade the last two columns gently for tactile rhythm
+    const opacity =
+      colIndex >= options.columns.length - 2
+        ? colIndex === options.columns.length - 1
+          ? 0.28
+          : 0.55
+        : 1;
+
+    for (let row = 0; row < count; row += 1) {
+      const cy = height - options.dotR - 1 - row * options.gapY;
+      circles.push(
+        `<circle cx="${cx}" cy="${cy}" r="${options.dotR}" fill="${baseColor}" opacity="${opacity}"/>`,
+      );
+    }
+  });
+
+  return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" aria-hidden="true">${circles.join("")}</svg>`;
+}
+
 function buildOgHtml({ width, height }: { width: number; height: number }): string {
-  const padX = width >= 1280 ? 84 : 68;
-  const padY = 64;
+  const padX = width >= 1280 ? 80 : 68;
+  const padY = 58;
+  const cardWidth = width >= 1280 ? 548 : 526;
+
+  // Quiet background dot-matrix rhythm behind the horizon (Ref 1 sensibility)
+  const ogDots = dotMatrixSvg({
+    columns: [2, 3, 2, 5, 3, 2, 1, 2, 4, 2, 1, 1, 2, 3, 2, 4, 6, 4, 3, 2, 4, 3, 2, 1, 2, 3, 2],
+    splitIndex: 14,
+    dotR: 2.3,
+    gapX: 15,
+    gapY: 11,
+    mutedColor: "#e1e1dd",
+    activeColor: "#c8c8c3",
+  });
 
   return `<!doctype html>
 <html lang="en">
@@ -155,8 +207,8 @@ function buildOgHtml({ width, height }: { width: number; height: number }): stri
     width: ${width}px;
     height: ${height}px;
     overflow: hidden;
-    background: #f6f4ee;
-    color: #000000;
+    background: #f3f3f1;
+    color: #111111;
     font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
@@ -165,300 +217,242 @@ function buildOgHtml({ width, height }: { width: number; height: number }): stri
     height: 100%;
     padding: ${padY}px ${padX}px;
     display: grid;
-    grid-template-columns: 1fr 440px;
-    gap: 52px;
+    grid-template-columns: 1fr ${cardWidth}px;
+    gap: 54px;
     align-items: stretch;
   }
-  .copy {
+
+  .left {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    padding: 8px 0;
   }
   .wordmark {
-    display: block;
-    width: 150px;
-    height: 32px;
-    margin-top: 14px;
+    width: 156px;
+    height: 33px;
   }
   .wordmark svg {
     width: 100%;
     height: 100%;
     display: block;
   }
-  .hero {
-    display: flex;
-    flex-direction: column;
-    gap: 22px;
+  .headline {
+    font-size: 60px;
+    font-weight: 500;
+    line-height: 1.03;
+    letter-spacing: -0.042em;
+    color: #111111;
   }
-  h1 {
-    font-size: 53px;
-    font-weight: 450;
-    line-height: 1.06;
-    letter-spacing: -0.04em;
-    color: #000000;
-  }
-  .sub {
-    font-size: 20px;
-    font-weight: 400;
-    line-height: 1.44;
-    color: #525252;
-    max-width: 500px;
-  }
-  .footer-bar {
+  .left-foot {
     display: flex;
     align-items: center;
-    gap: 20px;
+    gap: 18px;
   }
-  .cmd {
+  .cmd-pill {
     display: inline-flex;
     align-items: center;
-    background: #fffefa;
-    border: 1px solid #d8dad0;
-    padding: 12px 18px;
+    height: 46px;
+    padding: 0 22px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1.5px solid #ddddda;
     font-family: "Martian Mono", monospace;
-    font-size: 15px;
-    color: #000000;
+    font-size: 15.5px;
+    color: #111111;
     letter-spacing: -0.01em;
   }
-  .meta {
-    font-family: "Martian Mono", monospace;
-    font-size: 12.5px;
-    color: #4b5842;
-    letter-spacing: 0.01em;
-  }
-
-  .diagram {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .graph {
-    position: relative;
-    width: 440px;
-    height: 446px;
-  }
-  .paths {
-    position: absolute;
-    inset: 0;
-    width: 440px;
-    height: 446px;
-    overflow: visible;
-  }
-  .node {
-    position: absolute;
-    background: #fffefa;
-    border: 1px solid #d8dad0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .node-host {
-    top: 0;
-    left: 112px;
-    width: 216px;
-    height: 62px;
-    gap: 12px;
-    padding: 0 20px;
-  }
-  .node-host .icon {
-    width: 24px;
-    height: 24px;
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .node-host .icon svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-  .node-host .name {
-    font-size: 17px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    color: #000;
-  }
-  .mcp-pill {
-    position: absolute;
-    top: 94px;
-    left: 147px;
-    width: 146px;
-    height: 30px;
-    background: #f6f4ee;
-    border: 1px solid #4b5842;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: "Martian Mono", monospace;
-    font-size: 11.5px;
-    color: #2c3625;
-    letter-spacing: 0.02em;
-  }
-  .worker {
-    top: 174px;
-    width: 136px;
-    height: 116px;
-    flex-direction: column;
-    gap: 8px;
-    padding: 15px 10px;
-    text-align: center;
-  }
-  .worker-1 { left: 0; }
-  .worker-2 { left: 152px; }
-  .worker-3 { left: 304px; }
-  .worker .icon {
-    width: 28px;
-    height: 28px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .worker .icon svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-  .worker-2 .icon svg {
-    width: 22px;
-    height: 27px;
-  }
-  .worker .name {
-    font-size: 15px;
-    font-weight: 500;
-    letter-spacing: -0.015em;
-    color: #000;
-    line-height: 1.1;
-  }
-  .worker .cli {
-    font-family: "Martian Mono", monospace;
-    font-size: 10.5px;
-    color: #666;
-    line-height: 1;
-  }
-  .node-return {
-    top: 382px;
-    left: 96px;
-    width: 248px;
-    height: 60px;
-    border: 1.5px solid #4b5842;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .node-return .title {
-    font-size: 15.5px;
-    font-weight: 500;
-    color: #2c3625;
-    letter-spacing: -0.015em;
-  }
-  .node-return .detail {
-    font-family: "Martian Mono", monospace;
-    font-size: 10.5px;
-    color: #55614c;
-  }
-  .more-agents {
-    display: flex;
+  .stamp {
+    display: inline-flex;
     align-items: center;
     gap: 10px;
     font-family: "Martian Mono", monospace;
     font-size: 11.5px;
-    color: #666;
-    height: 44px;
+    letter-spacing: 0.04em;
+    color: #848480;
+    text-transform: uppercase;
   }
-  .more-icons {
-    display: inline-flex;
+  .stamp-sep {
+    width: 1px;
+    height: 14px;
+    background: #d5d5d0;
+  }
+
+  /* Tactile rounded hardware instrument card (Refs 1 & 2) */
+  .card {
+    position: relative;
+    background: #ffffff;
+    border: 1.5px solid #e0e0dc;
+    border-radius: 30px;
+    padding: 26px 30px 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .card-top {
+    display: flex;
     align-items: center;
-    gap: 8px;
-    color: #262626;
+    justify-content: flex-end;
   }
-  .more-icons .mini {
-    width: 15px;
-    height: 15px;
+  .mcp-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    height: 30px;
+    padding: 0 15px;
+    border-radius: 999px;
+    background: #111111;
+    color: #ffffff;
+    font-family: "Martian Mono", monospace;
+    font-size: 12px;
+    letter-spacing: 0.04em;
   }
-  .more-icons .mini svg {
-    width: 100%;
-    height: 100%;
+
+  .stage {
+    position: relative;
+    height: 178px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 0;
+  }
+  .stage-dots {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .stage-horizon {
+    position: absolute;
+    bottom: 4.5px;
+    left: 0;
+    right: 0;
+    height: 4.5px;
+    background: #111111;
+    border-radius: 3px;
+  }
+  .stage-art {
+    position: relative;
+    z-index: 2;
+    height: 162px;
+    width: auto;
     display: block;
+    margin-bottom: -1px;
+  }
+
+  .card-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .flow-block {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: -6px;
+  }
+  .stem-top {
+    width: 2.25px;
+    height: 36px;
+    background: #111111;
+  }
+  .stem {
+    width: 2.25px;
+    height: 26px;
+    background: #111111;
+  }
+  .capsules {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .capsule {
+    height: 56px;
+    border-radius: 999px;
+    background: #f4f4f2;
+    border: 1.5px solid #e3e3df;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Martian Mono", monospace;
+    font-size: 13.5px;
+    color: #4a4a47;
+    letter-spacing: -0.01em;
+  }
+  .capsule.active {
+    background: #ffffff;
+    border: 2px solid #111111;
+    color: #111111;
+  }
+  .compare-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 46px;
+    padding: 0 22px 0 15px;
+    border-radius: 999px;
+    background: #ffe047;
+    border: 1.5px solid #ecc924;
+    font-family: "Martian Mono", monospace;
+    font-size: 13.5px;
+    color: #111111;
+    letter-spacing: -0.01em;
+  }
+  .compare-pill img {
+    width: 24px;
+    height: 24px;
+    display: block;
+  }
+  .card-foot {
+    text-align: center;
+    font-family: "Martian Mono", monospace;
+    font-size: 10.5px;
+    color: #8b8b86;
+    letter-spacing: 0.01em;
+    margin-top: 12px;
   }
 </style>
 </head>
 <body>
   <div class="canvas">
-    <div class="copy">
+    <div class="left">
       <div class="wordmark">${logoSvg}</div>
-      <div class="hero">
-        <h1>Keep your favorite agent.<br>Bring in the others</h1>
-        <p class="sub">Local MCP server connecting Claude Code, Codex, OpenCode, Antigravity, and other CLI agents.</p>
-      </div>
-      <div class="footer-bar">
-        <span class="cmd">npx -y ennodia</span>
-        <span class="meta">MIT license</span>
+      <h1 class="headline">Keep your<br>favorite agent.<br>Bring in<br>the others</h1>
+      <div class="left-foot">
+        <span class="cmd-pill">npx -y ennodia</span>
+        <span class="stamp"><span>Local MCP</span><span class="stamp-sep"></span><span>MIT</span></span>
       </div>
     </div>
 
-    <div class="diagram">
-      <div class="graph">
-        <svg class="paths" viewBox="0 0 440 446" fill="none" aria-hidden="true">
-          <!-- Host down to Ennodia MCP -->
-          <path d="M220 62 L220 94" stroke="#4b5842" stroke-width="2"/>
-          <!-- Fan out to 3 workers -->
-          <path d="M220 124 C220 150 68 142 68 172" stroke="#4b5842" stroke-width="2"/>
-          <path d="M220 124 L220 172" stroke="#4b5842" stroke-width="2"/>
-          <path d="M220 124 C220 150 372 142 372 172" stroke="#4b5842" stroke-width="2"/>
-          <!-- Down arrows into workers -->
-          <path d="M64 166 L68 172 L72 166" stroke="#4b5842" stroke-width="2" stroke-linecap="square"/>
-          <path d="M216 166 L220 172 L224 166" stroke="#4b5842" stroke-width="2" stroke-linecap="square"/>
-          <path d="M368 166 L372 172 L376 166" stroke="#4b5842" stroke-width="2" stroke-linecap="square"/>
-          <!-- Converge to Compare & return -->
-          <path d="M68 290 C68 338 220 330 220 380" stroke="#4b5842" stroke-width="2"/>
-          <path d="M220 290 L220 380" stroke="#4b5842" stroke-width="2"/>
-          <path d="M372 290 C372 338 220 330 220 380" stroke="#4b5842" stroke-width="2"/>
-          <path d="M216 374 L220 380 L224 374" stroke="#4b5842" stroke-width="2" stroke-linecap="square"/>
-        </svg>
-
-        <div class="node node-host">
-          <span class="icon">${claudeSvg}</span>
-          <span class="name">Claude Code</span>
-        </div>
-
-        <div class="mcp-pill">Ennodia MCP</div>
-
-        <div class="node worker worker-1">
-          <span class="icon">${codexSvg}</span>
-          <span class="name">Codex</span>
-          <span class="cli">codex exec</span>
-        </div>
-
-        <div class="node worker worker-2">
-          <span class="icon">${opencodeLightSvg}</span>
-          <span class="name">OpenCode</span>
-          <span class="cli">opencode run</span>
-        </div>
-
-        <div class="node worker worker-3">
-          <span class="icon">${antigravitySvg}</span>
-          <span class="name">Antigravity</span>
-          <span class="cli">agy</span>
-        </div>
-
-        <div class="node node-return">
-          <span class="title">Compare &amp; return</span>
-          <span class="detail">Judge and Result Advisor</span>
-        </div>
+    <div class="card">
+      <div class="card-top">
+        <span class="mcp-badge">MCP</span>
       </div>
 
-      <div class="more-agents">
-        <span class="more-icons">
-          <span class="mini">${kiloSvg}</span>
-          <span class="mini">${kiroSvg}</span>
-          <span class="mini">${clineSvg}</span>
-          <span class="mini">${hermesSvg}</span>
-        </span>
-        <span>+ Kilo, Kiro, Cline, Hermes</span>
+      <div class="card-body">
+        <div class="stage">
+          <div class="stage-dots">${ogDots}</div>
+          <div class="stage-horizon"></div>
+          <img class="stage-art" src="${marks.handoffLight}" alt="">
+        </div>
+
+        <div class="flow-block">
+          <div class="stem-top"></div>
+          <div class="capsules">
+            <div class="capsule">Codex</div>
+            <div class="capsule active">OpenCode</div>
+            <div class="capsule">Antigravity</div>
+          </div>
+          <div class="stem"></div>
+          <div class="compare-pill">
+            <img src="${marks.lensLight}" alt="">
+            <span>Compare &amp; return</span>
+          </div>
+          <div class="card-foot">+ Claude Code, Kilo, Kiro, Cline, Hermes</div>
+        </div>
       </div>
     </div>
   </div>
@@ -468,33 +462,63 @@ function buildOgHtml({ width, height }: { width: number; height: number }): stri
 
 function buildHandoffHtml({ theme }: { theme: "light" | "dark" }): string {
   const isDark = theme === "dark";
-  const palette = isDark
+  const c = isDark
     ? {
         bg: "#0d1117",
-        panel: "#141920",
-        card: "#161c24",
-        border: "#2d3540",
-        ink: "#f0f4f8",
-        subtle: "#96a2b0",
-        muted: "#84909e",
-        olive: "#93b07f",
-        oliveSoft: "#a9c297",
-        opencode: opencodeDarkSvg,
-        miniColor: "#c8d1dc",
+        track: "#1b2129",
+        trackBorder: "#29313d",
+        well: "#131820",
+        wellBorder: "#262e3a",
+        activeTrack: "#1e242d",
+        activeOutline: "#f0f0ec",
+        ink: "#f2f2ee",
+        subtle: "#9aa5b2",
+        muted: "#7d8896",
+        pillBg: "#f2f2ee",
+        pillFg: "#111111",
+        rowBg: "#1b2129",
+        rowBorder: "#29313d",
+        rowDot: "#9aa5b2",
+        dotMuted: "#36404d",
+        dotActive: "#cfd6df",
+        arrow: "#cfd6df",
+        peeking: marks.peekingDark,
+        trio: marks.trioDark,
+        lens: marks.lensLight, // Sits on bright yellow #ffe047 pill
       }
     : {
-        bg: "#f6f4ee",
-        panel: "#f6f4ee",
-        card: "#fffefa",
-        border: "#d8dad0",
-        ink: "#000000",
-        subtle: "#555555",
-        muted: "#666666",
-        olive: "#4b5842",
-        oliveSoft: "#4b5842",
-        opencode: opencodeLightSvg,
-        miniColor: "#262626",
+        bg: "#f4f4f2",
+        track: "#e8e8e5",
+        trackBorder: "#e2e2de",
+        well: "#ffffff",
+        wellBorder: "#efefec",
+        activeTrack: "#ecece9",
+        activeOutline: "#111111",
+        ink: "#111111",
+        subtle: "#666662",
+        muted: "#82827d",
+        pillBg: "#111111",
+        pillFg: "#ffffff",
+        rowBg: "#f4f4f2",
+        rowBorder: "#e7e7e3",
+        rowDot: "#444440",
+        dotMuted: "#d0d0cb",
+        dotActive: "#30302d",
+        arrow: "#111111",
+        peeking: marks.peekingLight,
+        trio: marks.trioLight,
+        lens: marks.lensLight,
       };
+
+  const pulseDots = dotMatrixSvg({
+    columns: [2, 3, 5, 2, 3, 2, 1, 2, 1, 4, 7, 5, 4, 3, 4, 2, 3, 2, 1],
+    splitIndex: 9,
+    dotR: 2.35,
+    gapX: 10.5,
+    gapY: 9.5,
+    mutedColor: c.dotMuted,
+    activeColor: c.dotActive,
+  });
 
   return `<!doctype html>
 <html lang="en">
@@ -515,255 +539,331 @@ function buildHandoffHtml({ theme }: { theme: "light" | "dark" }): string {
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
-    width: 1000px;
-    height: 326px;
+    width: 1040px;
+    height: 392px;
     overflow: hidden;
-    background: ${palette.bg};
-    color: ${palette.ink};
+    background: ${c.bg};
+    color: ${c.ink};
     font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  .frame {
-    width: 1000px;
-    height: 326px;
-    padding: 30px 40px 26px;
-    border: 1px solid ${palette.border};
-    background: ${palette.panel};
+  .canvas {
+    position: relative;
+    width: 1040px;
+    height: 392px;
+    padding: 34px 36px 24px;
+    border-radius: 24px;
+    background: ${c.bg};
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .strip {
+    position: relative;
+    height: 296px;
     display: grid;
-    grid-template-columns: 284px 232px 324px;
-    column-gap: 40px;
-    align-items: start;
+    grid-template-columns: 278px 60px 270px 60px 300px;
+    align-items: center;
   }
-  .col-label {
-    font-family: "Martian Mono", monospace;
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: ${palette.muted};
-    margin-bottom: 14px;
+
+  /* Nested tactile rounded capsules (Ref 2) */
+  .track {
+    position: relative;
+    height: 178px;
+    border-radius: 28px;
+    background: ${c.track};
+    border: 1.5px solid ${c.trackBorder};
+    padding: 13px;
+    display: flex;
   }
-  .host-card {
-    background: ${palette.card};
-    border: 1px solid ${palette.border};
-    padding: 20px;
-    height: 206px;
+  .track.active {
+    background: ${c.activeTrack};
+    border: 2.25px solid ${c.activeOutline};
+  }
+  .well {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 17px;
+    background: ${c.well};
+    border: 1px solid ${c.wellBorder};
+    padding: 17px 19px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    overflow: hidden;
   }
-  .host-head {
-    display: flex;
-    align-items: center;
-    gap: 11px;
+
+  /* Left capsule */
+  .host-title {
+    font-family: "Martian Mono", monospace;
+    font-size: 13.5px;
+    letter-spacing: 0.04em;
+    color: ${c.ink};
   }
-  .host-head .icon {
-    width: 24px;
-    height: 24px;
-    flex: none;
+  .host-sub {
+    font-size: 13px;
+    color: ${c.subtle};
+    margin-top: 3px;
+  }
+  .host-art {
+    position: absolute;
+    right: 10px;
+    bottom: 12px;
+    height: 52px;
+    width: auto;
+    display: block;
+  }
+  .host-prompt {
+    font-size: 12.5px;
+    line-height: 1.38;
+    color: ${c.subtle};
+    max-width: 110px;
+    padding-bottom: 2px;
+  }
+
+  /* Center capsule with top black badge + playhead + bottom yellow Compare pill */
+  .center-wrap {
+    position: relative;
+    height: 296px;
     display: flex;
     align-items: center;
     justify-content: center;
   }
-  .host-head .icon svg {
-    width: 100%;
-    height: 100%;
-    display: block;
+  .center-wrap .track {
+    width: 270px;
   }
-  .host-head .name {
-    font-size: 16px;
-    font-weight: 500;
-    letter-spacing: -0.015em;
-  }
-  .prompt {
-    font-size: 16.5px;
-    line-height: 1.44;
-    letter-spacing: -0.015em;
-    color: ${palette.ink};
-  }
-  .host-foot {
-    font-family: "Martian Mono", monospace;
-    font-size: 11px;
-    color: ${palette.muted};
-  }
-
-  .bridge {
-    height: 234px;
-    display: flex;
-    flex-direction: column;
+  .center-well {
+    align-items: center;
     justify-content: center;
-    gap: 40px;
-    padding-top: 26px;
+    padding: 16px;
   }
-  .flow {
+  .playhead-top {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    align-items: center;
+    z-index: 4;
   }
-  .flow-title {
-    font-size: 14.5px;
-    font-weight: 500;
-    color: ${palette.oliveSoft};
-    letter-spacing: -0.01em;
-    text-align: center;
-  }
-  .flow-sub {
+  .mcp-pill {
+    height: 36px;
+    padding: 0 20px;
+    border-radius: 999px;
+    background: ${c.pillBg};
+    color: ${c.pillFg};
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font-family: "Martian Mono", monospace;
-    font-size: 10.5px;
-    color: ${palette.muted};
-    text-align: center;
+    font-size: 13px;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
   }
-  .arrow-svg {
-    width: 232px;
-    height: 14px;
+  .stem-down {
+    width: 2px;
+    height: 54px;
+    background: ${c.activeOutline};
+  }
+  .playhead-bottom {
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 4;
+  }
+  .stem-up {
+    width: 2px;
+    height: 44px;
+    background: ${c.activeOutline};
+  }
+  .compare-pill {
+    height: 40px;
+    padding: 0 20px 0 13px;
+    border-radius: 999px;
+    background: #ffe047;
+    border: 1.5px solid #e5c320;
+    color: #111111;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-family: "Martian Mono", monospace;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .compare-pill img {
+    width: 22px;
+    height: 22px;
     display: block;
   }
 
-  .workers {
+  /* Right capsule with peeking trio on top */
+  .right-wrap {
+    position: relative;
+    height: 296px;
     display: flex;
-    flex-direction: column;
-    gap: 10px;
+    align-items: center;
+    justify-content: center;
   }
-  .worker-row {
-    background: ${palette.card};
-    border: 1px solid ${palette.border};
-    height: 62px;
-    padding: 0 16px;
+  .right-wrap .track {
+    width: 300px;
+  }
+  .trio-perch {
+    position: absolute;
+    top: 15px;
+    right: 34px;
+    height: 48px;
+    width: auto;
+    display: block;
+    z-index: 3;
+  }
+  .agents-well {
+    padding: 13px 14px;
+    justify-content: center;
+    gap: 8px;
+  }
+  .agent-row {
+    height: 36px;
+    border-radius: 999px;
+    background: ${c.rowBg};
+    border: 1px solid ${c.rowBorder};
+    padding: 0 14px;
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
-  .worker-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .worker-left .icon {
-    width: 24px;
-    height: 24px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-  }
-  .worker-left .icon svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-  .worker-left .icon-opencode svg {
-    width: 19px;
-    height: 24px;
-  }
-  .worker-left .name {
-    font-size: 15.5px;
-    font-weight: 500;
-    letter-spacing: -0.015em;
-  }
-  .worker-cli {
-    font-family: "Martian Mono", monospace;
-    font-size: 11.5px;
-    color: ${palette.muted};
-  }
-  .col-foot {
-    margin-top: 14px;
-    height: 18px;
+  .agent-left {
     display: flex;
     align-items: center;
     gap: 9px;
     font-family: "Martian Mono", monospace;
-    font-size: 11px;
-    color: ${palette.muted};
-    white-space: nowrap;
+    font-size: 12.5px;
+    color: ${c.ink};
   }
-  .mini-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    color: ${palette.miniColor};
+  .agent-dot {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 999px;
+    background: ${c.rowDot};
+    flex: none;
   }
-  .mini {
-    width: 14px;
-    height: 14px;
-    display: inline-flex;
+  .agent-cli {
+    font-family: "Martian Mono", monospace;
+    font-size: 10px;
+    color: ${c.muted};
+  }
+
+  /* Bidirectional connectors */
+  .connector {
+    width: 60px;
+    height: 58px;
+    display: flex;
     align-items: center;
     justify-content: center;
   }
-  .mini svg {
-    width: 100%;
-    height: 100%;
-    display: block;
+
+  /* Bottom metadata stamp */
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+    font-family: "Martian Mono", monospace;
+    font-size: 11px;
+    color: ${c.muted};
+    letter-spacing: 0.01em;
   }
 </style>
 </head>
 <body>
-  <div class="frame">
-    <div>
-      <div class="col-label">Your conversation</div>
-      <div class="host-card">
-        <div class="host-head">
-          <span class="icon">${claudeSvg}</span>
-          <span class="name">Claude Code</span>
+  <div class="canvas">
+    <div class="strip">
+      <!-- Left: Your conversation -->
+      <div class="track">
+        <div class="well">
+          <div>
+            <div class="host-title">CLAUDE CODE</div>
+            <div class="host-sub">your conversation</div>
+          </div>
+          <div class="host-prompt">“Review this plan through Ennodia.”</div>
+          <img class="host-art" src="${c.peeking}" alt="">
         </div>
-        <p class="prompt">“Review this plan through Ennodia.”</p>
-        <div class="host-foot">findings return in place</div>
       </div>
-      <div class="col-foot">Works in any direction via MCP</div>
+
+      <!-- Connector 1 -->
+      <div class="connector">
+        <svg width="60" height="54" viewBox="0 0 60 54" fill="none" aria-hidden="true">
+          <path d="M2 14 H58" stroke="${c.arrow}" stroke-width="1.75"/>
+          <path d="M26 8 L33 14 L26 20" stroke="${c.arrow}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M58 40 H2" stroke="${c.arrow}" stroke-width="1.75"/>
+          <path d="M34 34 L27 40 L34 46" stroke="${c.arrow}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <!-- Center: Ennodia MCP + Compare -->
+      <div class="center-wrap">
+        <div class="playhead-top">
+          <div class="mcp-pill">ENNODIA MCP</div>
+          <div class="stem-down"></div>
+        </div>
+
+        <div class="track active">
+          <div class="well center-well">
+            ${pulseDots}
+          </div>
+        </div>
+
+        <div class="playhead-bottom">
+          <div class="stem-up"></div>
+          <div class="compare-pill">
+            <img src="${c.lens}" alt="">
+            <span>COMPARE</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Connector 2 -->
+      <div class="connector">
+        <svg width="60" height="54" viewBox="0 0 60 54" fill="none" aria-hidden="true">
+          <path d="M2 14 H58" stroke="${c.arrow}" stroke-width="1.75"/>
+          <path d="M26 8 L33 14 L26 20" stroke="${c.arrow}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M58 40 H2" stroke="${c.arrow}" stroke-width="1.75"/>
+          <path d="M34 34 L27 40 L34 46" stroke="${c.arrow}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <!-- Right: Installed CLI agents -->
+      <div class="right-wrap">
+        <img class="trio-perch" src="${c.trio}" alt="">
+        <div class="track">
+          <div class="well agents-well">
+            <div class="agent-row">
+              <span class="agent-left"><span class="agent-dot"></span><span>Codex</span></span>
+              <span class="agent-cli">codex exec</span>
+            </div>
+            <div class="agent-row">
+              <span class="agent-left"><span class="agent-dot"></span><span>OpenCode</span></span>
+              <span class="agent-cli">opencode run</span>
+            </div>
+            <div class="agent-row">
+              <span class="agent-left"><span class="agent-dot"></span><span>Antigravity</span></span>
+              <span class="agent-cli">agy</span>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div class="bridge">
-      <div class="flow">
-        <div class="flow-title">Ennodia MCP</div>
-        <svg class="arrow-svg" viewBox="0 0 232 14" fill="none" aria-hidden="true">
-          <path d="M2 7 L224 7" stroke="${palette.olive}" stroke-width="2"/>
-          <path d="M218 2 L227 7 L218 12" stroke="${palette.olive}" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
-        </svg>
-        <div class="flow-sub">local stdio, route and budget</div>
-      </div>
-
-      <div class="flow">
-        <div class="flow-title">Compare &amp; return</div>
-        <svg class="arrow-svg" viewBox="0 0 232 14" fill="none" aria-hidden="true">
-          <path d="M230 7 L8 7" stroke="${palette.olive}" stroke-width="2"/>
-          <path d="M14 2 L5 7 L14 12" stroke="${palette.olive}" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
-        </svg>
-        <div class="flow-sub">Judge, Result Advisor, trace</div>
-      </div>
-    </div>
-
-    <div>
-      <div class="col-label">Installed CLI agents</div>
-      <div class="workers">
-        <div class="worker-row">
-          <div class="worker-left">
-            <span class="icon">${codexSvg}</span>
-            <span class="name">Codex CLI</span>
-          </div>
-          <span class="worker-cli">codex exec</span>
-        </div>
-        <div class="worker-row">
-          <div class="worker-left">
-            <span class="icon icon-opencode">${palette.opencode}</span>
-            <span class="name">OpenCode</span>
-          </div>
-          <span class="worker-cli">opencode run</span>
-        </div>
-        <div class="worker-row">
-          <div class="worker-left">
-            <span class="icon">${antigravitySvg}</span>
-            <span class="name">Antigravity</span>
-          </div>
-          <span class="worker-cli">agy</span>
-        </div>
-      </div>
-      <div class="col-foot">
-        <span class="mini-row">
-          <span class="mini">${kiloSvg}</span>
-          <span class="mini">${kiroSvg}</span>
-          <span class="mini">${clineSvg}</span>
-          <span class="mini">${hermesSvg}</span>
-        </span>
-        <span>+ Kilo, Kiro, Cline, Hermes</span>
-      </div>
+    <div class="foot">
+      <span>Works in any direction via local stdio</span>
+      <span>+ Kilo, Kiro, Cline, Hermes</span>
     </div>
   </div>
 </body>
