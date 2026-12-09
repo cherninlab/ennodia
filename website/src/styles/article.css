@@ -134,10 +134,10 @@
    because a reader copies them, not reads them aloud. */
 .prose code {
   overflow-wrap: anywhere;
-  padding: 0.1em 0.35em;
+  padding: 0.12em 0.42em;
   border: 1px solid var(--line);
-  border-radius: 0;
-  background: var(--card);
+  border-radius: 6px;
+  background: var(--hover);
   color: var(--ink);
   font-family: var(--code);
   font-size: 0.8em;

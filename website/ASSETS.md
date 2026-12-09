@@ -26,13 +26,17 @@ are in `public/fonts`.
   lines, 13px text on 20px lines.
 - Grid: a title column and a content column in a 1 to 1.7 ratio with a 72px
   gap. Every section, figure, and article uses these edges.
-- Color: running text is ink. Gray is for captions, notes, and parts of a
-  figure that are not in play. Olive means one thing: Ennodia's path, and
-  what comes back along it. Agent logos render in ink from the agent font.
-  The docs theme in `src/styles/starlight.css` uses the same palette.
-- Figures: each has a number and a caption below it, with a plain title, then
-  its date and source. The text reads each figure by its number, and one key
-  under Fig. 2 names the kinds of line. Corners are square.
+- Color: cool alabaster ground (`#f3f3f1`), pure white card surfaces (`#ffffff`),
+  crisp ink (`#111111`), and quiet warm-neutral hairlines (`#e0e0dc`). Gray is
+  for captions, notes, and inactive parts. Cobalt blue (`#0052d4`) marks
+  Ennodia's outgoing handoff path and editorial accents; sunshine yellow
+  (`#ffe047`) marks returned answers, active docs pages, and primary actions.
+  Agent logos render in ink from the agent font. The docs theme in
+  `src/styles/starlight.css` uses the same palette.
+- Surfaces & marks: generous rounded cards (`14px`–`24px`) paired with pill
+  controls (`999px`). Four original hand-inked marks live in
+  `docs/assets/marks/` (`relay-loop`, `second-opinion`, `compare-cards`,
+  `local-machine`, each with a `-dark` counterpart).
 
 ## Charts
 

@@ -8,8 +8,8 @@ export default defineConfig({
     starlight({
       title: "Ennodia",
       description: "Connects the AI agents you use: your agent hands a task to another and gets the answer back.",
-      // Square code blocks, as on the rest of the site.
-      expressiveCode: { styleOverrides: { borderRadius: "0" } },
+      // Rounded code blocks matching the rest of the site.
+      expressiveCode: { styleOverrides: { borderRadius: "14px" } },
       favicon: "/favicon.svg",
       head: [
         {
