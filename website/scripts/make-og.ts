@@ -1,5 +1,6 @@
 // Renders Ennodia's OpenGraph card (1200x630), optional GitHub social preview
-// (1280x640), and README conversation-loop visuals (light and dark) with headless Chrome.
+// (1280x640), and README symmetrical layered chat visuals (light and dark)
+// with headless Chrome.
 //
 //   bun run --cwd website make:og
 //   bun run --cwd website make:og --github /path/to/github-social-preview.png
@@ -22,10 +23,22 @@ const githubOut =
     ? path.resolve(args[githubFlagIndex + 1]!)
     : null;
 
-const logoSvg = (await readFile(path.join(repoRoot, "docs/assets/logo.svg"), "utf8")).trim();
+const readSvg = async (rel: string): Promise<string> =>
+  (await readFile(path.join(repoRoot, rel), "utf8")).trim();
+
+const codexRaw = await readSvg("docs/assets/agents/codex-transparent.svg");
+const assets = {
+  logo: (await readSvg("docs/assets/logo.svg")).replaceAll('fill="#000"', 'fill="currentColor"'),
+  claude: await readSvg("docs/assets/agents/claudecode-color.svg"),
+  codexLeft: codexRaw.replaceAll("lobe-icons-codex-_R_0_", "lobe-icons-codex-left"),
+  codexInline: codexRaw.replaceAll("lobe-icons-codex-_R_0_", "lobe-icons-codex-inline"),
+  antigravity: await readSvg("docs/assets/agents/antigravity-color.svg"),
+  opencodeLight: await readSvg("docs/assets/agents/opencode-light.svg"),
+  opencodeDark: await readSvg("docs/assets/agents/opencode-dark.svg"),
+};
 
 await renderPng({
-  html: buildOgHtml({ width: 1200, height: 630 }),
+  html: buildTriptychHtml({ width: 1200, height: 630, theme: "light", scale: 1.0 }),
   width: 1200,
   height: 630,
   outWidth: 1200,
@@ -35,7 +48,7 @@ await renderPng({
 
 if (githubOut) {
   await renderPng({
-    html: buildOgHtml({ width: 1280, height: 640 }),
+    html: buildTriptychHtml({ width: 1280, height: 640, theme: "light", scale: 1.04 }),
     width: 1280,
     height: 640,
     outWidth: 1280,
@@ -45,20 +58,20 @@ if (githubOut) {
 }
 
 await renderPng({
-  html: buildHandoffHtml({ theme: "light" }),
-  width: 1000,
-  height: 360,
-  outWidth: 2000,
-  outHeight: 720,
+  html: buildTriptychHtml({ width: 1080, height: 500, theme: "light", scale: 0.9 }),
+  width: 1080,
+  height: 500,
+  outWidth: 2160,
+  outHeight: 1000,
   outPath: path.join(repoRoot, "docs", "assets", "handoff-light.png"),
 });
 
 await renderPng({
-  html: buildHandoffHtml({ theme: "dark" }),
-  width: 1000,
-  height: 360,
-  outWidth: 2000,
-  outHeight: 720,
+  html: buildTriptychHtml({ width: 1080, height: 500, theme: "dark", scale: 0.9 }),
+  width: 1080,
+  height: 500,
+  outWidth: 2160,
+  outHeight: 1000,
   outPath: path.join(repoRoot, "docs", "assets", "handoff-dark.png"),
 });
 
@@ -116,22 +129,86 @@ async function renderPng(options: {
   }
 }
 
-function handInkedNoteSvg(fill: string, stroke: string): string {
-  // Matches the hand-inked cobalt folded note inside docs/assets/marks/relay-loop.png.
-  return `<svg width="44" height="42" viewBox="0 0 44 42" fill="none" aria-hidden="true">
-    <path d="M9.5 11.5 C7.6 17.5 7.4 24.5 8.1 31.2 C9.6 31.6 11.2 31.4 12.2 29.8" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M11.2 8.2 C18.5 7.2 26.8 6.8 33.4 7.5 C34.8 7.7 35.6 8.8 35.7 10.6 C36.1 17.4 36.8 24.6 37.8 30.8 C38.1 32.5 37.1 33.8 35.2 34.1 C28.2 35.1 20.6 35.6 14.2 35.3 C12.4 35.2 11.4 34.1 11.1 32.1 C10.3 25.1 9.8 17.4 9.7 10.4 C9.7 9.1 10.2 8.4 11.2 8.2 Z" fill="${fill}" stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>`;
-}
+function buildTriptychHtml({
+  width,
+  height,
+  theme,
+  scale,
+}: {
+  width: number;
+  height: number;
+  theme: "light" | "dark";
+  scale: number;
+}): string {
+  const isDark = theme === "dark";
+  const c = isDark
+    ? {
+        canvasBg: "radial-gradient(ellipse at 50% 0%, #141b26 0%, #0b0f17 75%)",
+        trayBg: "linear-gradient(180deg, #1b2433 0%, #131a26 100%)",
+        trayBorder: "#2d3a4f",
+        trayShadow:
+          "0 28px 64px -16px rgba(0, 0, 0, 0.65), 0 8px 20px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
+        sideTrayBg: "linear-gradient(180deg, #151c27 0%, #101620 100%)",
+        sideTrayBorder: "#232e40",
+        sideTrayShadow: "0 18px 40px -14px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.04)",
+        windowBg: "linear-gradient(180deg, #171f2c 0%, #121823 100%)",
+        windowBorder: "#273245",
+        sideWindowBg: "linear-gradient(180deg, #131a24 0%, #0f151e 100%)",
+        sideWindowBorder: "#1f2938",
+        divider: "#232e40",
+        ink: "#f1f5f9",
+        subtleInk: "#cbd5e1",
+        bubbleBg: "linear-gradient(180deg, #242f42 0%, #1d2636 100%)",
+        bubbleBorder: "#303e56",
+        toolBg: "linear-gradient(180deg, #1f293a 0%, #18202e 100%)",
+        toolBorder: "#35455e",
+        toolShadow:
+          "0 10px 26px -6px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.07)",
+        sep: "#324056",
+        quoteBar: "linear-gradient(180deg, #4b91ff 0%, #1e6bff 100%)",
+        composerBg: "linear-gradient(180deg, #111722 0%, #151c28 100%)",
+        composerBorder: "#283447",
+        sendIcon: "#64748b",
+        skelA: "#222d3e",
+        skelB: "#1b2433",
+        opencode: assets.opencodeDark,
+      }
+    : {
+        canvasBg: "radial-gradient(ellipse at 50% 0%, #ffffff 0%, #f3f5f8 68%, #edf1f6 100%)",
+        trayBg: "linear-gradient(180deg, #f3f6fa 0%, #e6ebf2 100%)",
+        trayBorder: "#cfd7e3",
+        trayShadow:
+          "0 28px 64px -18px rgba(15, 23, 42, 0.14), 0 8px 22px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)",
+        sideTrayBg: "linear-gradient(180deg, #f7f9fb 0%, #edf1f6 100%)",
+        sideTrayBorder: "#dce2eb",
+        sideTrayShadow:
+          "0 16px 36px -14px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.88)",
+        windowBg: "linear-gradient(180deg, #ffffff 0%, #f7f9fc 100%)",
+        windowBorder: "#e2e7f0",
+        sideWindowBg: "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)",
+        sideWindowBorder: "#e6ebf2",
+        divider: "#e9edf4",
+        ink: "#0f172a",
+        subtleInk: "#334155",
+        bubbleBg: "linear-gradient(180deg, #eef1f6 0%, #e4e9f1 100%)",
+        bubbleBorder: "#dce2ec",
+        toolBg: "linear-gradient(180deg, #ffffff 0%, #f8fafd 100%)",
+        toolBorder: "#d7dfe9",
+        toolShadow:
+          "0 10px 26px -6px rgba(15, 23, 42, 0.10), 0 2px 6px -1px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 1)",
+        sep: "#dbe2ec",
+        quoteBar: "linear-gradient(180deg, #2575fc 0%, #0052d4 100%)",
+        composerBg: "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)",
+        composerBorder: "#dce3ed",
+        sendIcon: "#94a3b8",
+        skelA: "#e4e9f0",
+        skelB: "#edf1f6",
+        opencode: assets.opencodeLight,
+      };
 
-function buildOgHtml({ width, height }: { width: number; height: number }): string {
-  const padX = width >= 1280 ? 116 : 96;
-  const padY = width >= 1280 ? 74 : 70;
-  const cardW = width - padX * 2;
-  const cardH = height - padY * 2;
-  const loopW = 736;
-  const loopH = 224;
-
+  // Symmetrical 1200x456 logical stage:
+  // Center hero tray (640px) flanked symmetrically by left & right peeking trays (250px visible each)
+  // separated by 30px crisp gutters.
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -143,19 +220,13 @@ function buildOgHtml({ width, height }: { width: number; height: number }): stri
     font-weight: 100 900;
     font-style: normal;
   }
-  @font-face {
-    font-family: "Martian Mono";
-    src: url("../public/fonts/martian-mono-regular.ttf") format("truetype");
-    font-weight: 400;
-    font-style: normal;
-  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: ${width}px;
     height: ${height}px;
     overflow: hidden;
-    background: #f3f3f1;
-    color: #111111;
+    background: ${c.canvasBg};
+    color: ${c.ink};
     font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
@@ -165,394 +236,357 @@ function buildOgHtml({ width, height }: { width: number; height: number }): stri
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
   }
-  .card {
-    width: ${cardW}px;
-    height: ${cardH}px;
-    background: #ffffff;
-    border: 1.5px solid #e2e2de;
-    border-radius: 30px;
-    padding: 36px 52px 42px;
+  .stage {
+    position: relative;
+    flex-shrink: 0;
+    width: 1200px;
+    height: 456px;
+    transform: scale(${scale});
+    transform-origin: center center;
+  }
+
+  /* Symmetrical side peeking trays */
+  .side-tray {
+    position: absolute;
+    top: 8px;
+    width: 320px;
+    height: 440px;
+    padding: 18px;
+    border-radius: 26px;
+    background: ${c.sideTrayBg};
+    border: 1px solid ${c.sideTrayBorder};
+    box-shadow: ${c.sideTrayShadow};
+  }
+  .side-tray-left { left: -78px; }
+  .side-tray-right { right: -78px; }
+
+  .side-window {
+    width: 100%;
+    height: 100%;
+    border-radius: 18px;
+    background: ${c.sideWindowBg};
+    border: 1px solid ${c.sideWindowBorder};
+    overflow: hidden;
+  }
+  .side-head {
+    height: 70px;
+    padding: 0 26px;
+    border-bottom: 1px solid ${c.divider};
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .side-head-left { justify-content: flex-end; }
+  .side-head-right { justify-content: flex-start; }
+
+  .side-icon {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .side-icon svg {
+    width: 36px;
+    height: 36px;
+    display: block;
+  }
+  .side-icon-opencode svg {
+    width: 28px;
+    height: 34px;
+  }
+
+  .side-body {
+    padding: 28px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+  .skel-group {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .skel-line {
+    height: 9px;
+    border-radius: 99px;
+    background: ${c.skelA};
+  }
+  .skel-line.soft { background: ${c.skelB}; }
+
+  /* Center Hero Tray & Chat Window */
+  .hero-tray {
+    position: absolute;
+    left: 284px;
+    top: 0;
+    width: 632px;
+    height: 456px;
+    padding: 20px;
+    border-radius: 28px;
+    background: ${c.trayBg};
+    border: 1.25px solid ${c.trayBorder};
+    box-shadow: ${c.trayShadow};
+  }
+  .hero-window {
+    width: 100%;
+    height: 100%;
+    border-radius: 20px;
+    background: ${c.windowBg};
+    border: 1px solid ${c.windowBorder};
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .chat-head {
+    height: 70px;
+    padding: 0 26px;
+    border-bottom: 1px solid ${c.divider};
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .claude-icon {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .claude-icon svg {
+    width: 34px;
+    height: 34px;
+    display: block;
+  }
+  .chat-title {
+    font-size: 20px;
+    font-weight: 590;
+    letter-spacing: -0.025em;
+    color: ${c.ink};
+  }
+
+  .chat-body {
+    flex: 1;
+    padding: 24px 26px 22px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
   }
-  .card-head {
+
+  .user-bubble {
+    align-self: flex-end;
+    padding: 13px 20px;
+    border-radius: 18px 18px 5px 18px;
+    background: ${c.bubbleBg};
+    border: 1px solid ${c.bubbleBorder};
+    font-size: 17.5px;
+    font-weight: 440;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    color: ${c.ink};
+  }
+
+  /* Lifted tactile inline Ennodia tool card */
+  .tool-card {
+    height: 64px;
+    padding: 0 14px 0 20px;
+    border-radius: 16px;
+    background: ${c.toolBg};
+    border: 1.25px solid ${c.toolBorder};
+    box-shadow: ${c.toolShadow};
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 24px;
-    border-bottom: 1px solid #ecece8;
+    gap: 14px;
   }
-  .wordmark {
-    width: 122px;
-    height: 26px;
+  .tool-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
   }
-  .wordmark svg {
+  .ennodia-mark {
+    width: 96px;
+    height: 20px;
+    color: ${c.ink};
+    display: flex;
+    align-items: center;
+  }
+  .ennodia-mark svg {
     width: 100%;
     height: 100%;
     display: block;
   }
-  .cmd {
-    font-family: "Martian Mono", monospace;
-    font-size: 16px;
-    color: #363633;
-    letter-spacing: -0.01em;
+  .tool-sep {
+    width: 1px;
+    height: 26px;
+    background: ${c.sep};
   }
-  .headline {
-    font-size: 46px;
-    font-weight: 500;
-    line-height: 1.08;
-    letter-spacing: -0.038em;
-    color: #111111;
-    text-align: center;
-    margin-top: 8px;
+  .tool-agent {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 17.5px;
+    font-weight: 540;
+    letter-spacing: -0.015em;
+    color: ${c.subtleInk};
+  }
+  .tool-agent-icon {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .tool-agent-icon svg {
+    width: 32px;
+    height: 32px;
+    display: block;
   }
 
-  .loop-wrap {
-    position: relative;
-    width: ${loopW}px;
-    height: ${loopH}px;
-    margin: 0 auto;
-  }
-  .loop-svg {
-    position: absolute;
-    inset: 0;
-    width: ${loopW}px;
-    height: ${loopH}px;
-    overflow: visible;
-  }
-  .host-pill {
-    position: absolute;
-    left: 0;
-    top: 83px;
-    width: 172px;
-    height: 54px;
+  .status-pill {
+    height: 36px;
+    padding: 0 15px 0 12px;
     border-radius: 999px;
-    background: #ffffff;
-    border: 2px solid #111111;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 19px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    color: #111111;
-  }
-  .note-mark {
-    position: absolute;
-    left: 348px;
-    top: 2px;
-    width: 44px;
-    height: 42px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .return-pill {
-    position: absolute;
-    left: 255px;
-    top: 174px;
-    width: 230px;
-    height: 38px;
-    border-radius: 999px;
-    background: #ffe047;
-    border: 1.5px solid #e4c11a;
+    background: linear-gradient(180deg, #ffe24a 0%, #ffc41f 100%);
+    border: 1px solid #e2ab12;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 8px rgba(217, 155, 0, 0.22);
+    color: #111827;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    font-size: 15px;
-    font-weight: 500;
-    letter-spacing: -0.015em;
-    color: #111111;
+    gap: 7px;
+    font-size: 14.5px;
+    font-weight: 560;
+    letter-spacing: -0.01em;
     white-space: nowrap;
   }
-  .targets {
-    position: absolute;
-    right: 0;
-    top: 22px;
-    width: 168px;
+
+  .reply-row {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    align-items: stretch;
+    gap: 16px;
+    padding: 2px 4px;
   }
-  .target-pill {
-    width: 168px;
-    height: 50px;
-    border-radius: 999px;
-    background: #f1f1ee;
-    border: 1px solid #e4e4e0;
+  .quote-bar {
+    width: 3.5px;
+    border-radius: 99px;
+    background: ${c.quoteBar};
+    flex-shrink: 0;
+  }
+  .reply-text {
+    font-size: 18px;
+    font-weight: 430;
+    line-height: 1.42;
+    letter-spacing: -0.015em;
+    color: ${c.ink};
+  }
+
+  /* Authentic quiet bottom chat composer */
+  .composer {
+    height: 46px;
+    padding: 0 16px;
+    border-radius: 14px;
+    background: ${c.composerBg};
+    border: 1px solid ${c.composerBorder};
     display: flex;
     align-items: center;
-    justify-content: center;
-    font-size: 18px;
-    font-weight: 450;
-    letter-spacing: -0.015em;
-    color: #111111;
+    justify-content: flex-end;
   }
 </style>
 </head>
 <body>
   <div class="canvas">
-    <div class="card">
-      <div class="card-head">
-        <div class="wordmark">${logoSvg}</div>
-        <div class="cmd">npx -y ennodia</div>
-      </div>
-
-      <h1 class="headline">Stop copying answers between AI agents</h1>
-
-      <div class="loop-wrap">
-        <svg class="loop-svg" viewBox="0 0 ${loopW} ${loopH}" fill="none" aria-hidden="true">
-          <!-- Top outgoing arc left of hand-inked note (centered at x=370) -->
-          <path d="M138 76 C192 34 260 24 334 23" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
-          <!-- Top outgoing arc right of note to targets -->
-          <path d="M406 23 C468 24 514 34 552 50" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
-          <path d="M542 41 L554 50 L541 55" stroke="#111111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-          <!-- Bottom return arc right of yellow pill -->
-          <path d="M552 168 C534 181 514 190 496 193" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
-          <!-- Bottom return arc left of yellow pill back into Claude Code -->
-          <path d="M244 193 C202 187 164 169 138 146" stroke="#111111" stroke-width="2.2" stroke-linecap="round"/>
-          <path d="M138 159 L136 145 L150 147" stroke="#111111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-
-        <div class="host-pill">Claude Code</div>
-        <div class="note-mark">${handInkedNoteSvg("#0052d4", "#111111")}</div>
-        <div class="return-pill">answer back in your chat</div>
-
-        <div class="targets">
-          <div class="target-pill">Codex</div>
-          <div class="target-pill">OpenCode</div>
-          <div class="target-pill">Antigravity</div>
+    <div class="stage">
+      <!-- Left peeking agent window: Codex -->
+      <div class="side-tray side-tray-left">
+        <div class="side-window">
+          <div class="side-head side-head-left">
+            <span class="side-icon">${assets.codexLeft}</span>
+          </div>
+          <div class="side-body">
+            <div class="skel-group">
+              <div class="skel-line" style="width: 78%;"></div>
+              <div class="skel-line soft" style="width: 92%;"></div>
+              <div class="skel-line" style="width: 68%;"></div>
+              <div class="skel-line soft" style="width: 84%;"></div>
+            </div>
+            <div class="skel-group">
+              <div class="skel-line soft" style="width: 72%;"></div>
+              <div class="skel-line" style="width: 88%;"></div>
+              <div class="skel-line soft" style="width: 58%;"></div>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
-  </div>
-</body>
-</html>`;
-}
 
-function buildHandoffHtml({ theme }: { theme: "light" | "dark" }): string {
-  const isDark = theme === "dark";
-  const c = isDark
-    ? {
-        bg: "#0d1117",
-        card: "#141920",
-        cardOutline: "#e6edf3",
-        ink: "#f0f4f8",
-        subtle: "#9aa6b4",
-        pillBg: "#1b212a",
-        pillBorder: "#2c3440",
-        arc: "#d6dee8",
-        compareBg: "#161c24",
-        compareBorder: "#323b48",
-        compareText: "#c5cfd9",
-        noteColor: "#3b82f6",
-        noteStroke: "#e6edf3",
-        badgeBorder: "#f5cf2e",
-      }
-    : {
-        bg: "#f3f3f1",
-        card: "#ffffff",
-        cardOutline: "#111111",
-        ink: "#111111",
-        subtle: "#666661",
-        pillBg: "#ecece9",
-        pillBorder: "#e1e1dd",
-        arc: "#111111",
-        compareBg: "#ffffff",
-        compareBorder: "#dcdcd7",
-        compareText: "#454541",
-        noteColor: "#0052d4",
-        noteStroke: "#111111",
-        badgeBorder: "#e4c11a",
-      };
+      <!-- Center active chat window: Claude Code + inline Ennodia -->
+      <div class="hero-tray">
+        <div class="hero-window">
+          <div class="chat-head">
+            <span class="claude-icon">${assets.claude}</span>
+            <span class="chat-title">Claude Code</span>
+          </div>
 
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<style>
-  @font-face {
-    font-family: "Geist";
-    src: url("../public/fonts/geist-latin-variable.woff2") format("woff2");
-    font-weight: 100 900;
-    font-style: normal;
-  }
-  @font-face {
-    font-family: "Martian Mono";
-    src: url("../public/fonts/martian-mono-regular.ttf") format("truetype");
-    font-weight: 400;
-    font-style: normal;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    width: 1000px;
-    height: 360px;
-    overflow: hidden;
-    background: ${c.bg};
-    color: ${c.ink};
-    font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  .scene {
-    position: relative;
-    width: 1000px;
-    height: 360px;
-    background: ${c.bg};
-  }
-  .arcs {
-    position: absolute;
-    inset: 0;
-    width: 1000px;
-    height: 360px;
-    overflow: visible;
-  }
+          <div class="chat-body">
+            <div class="user-bubble">Get Codex’s opinion on this patch</div>
 
-  /* Left: Your single conversation card */
-  .host-card {
-    position: absolute;
-    left: 52px;
-    top: 84px;
-    width: 318px;
-    height: 192px;
-    border-radius: 24px;
-    background: ${c.card};
-    border: 2px solid ${c.cardOutline};
-    padding: 24px 26px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  .host-label {
-    font-family: "Martian Mono", monospace;
-    font-size: 13px;
-    color: ${c.subtle};
-    letter-spacing: -0.01em;
-  }
-  .host-prompt {
-    font-size: 19px;
-    font-weight: 450;
-    line-height: 1.32;
-    letter-spacing: -0.02em;
-    color: ${c.ink};
-  }
-  .return-badge {
-    align-self: flex-start;
-    height: 34px;
-    padding: 0 16px;
-    border-radius: 999px;
-    background: #ffe047;
-    border: 1.5px solid ${c.badgeBorder};
-    color: #111111;
-    display: inline-flex;
-    align-items: center;
-    font-size: 14px;
-    font-weight: 500;
-    letter-spacing: -0.015em;
-  }
+            <div class="tool-card">
+              <div class="tool-left">
+                <span class="ennodia-mark">${assets.logo}</span>
+                <span class="tool-sep" aria-hidden="true"></span>
+                <span class="tool-agent">
+                  <span class="tool-agent-icon">${assets.codexInline}</span>
+                  <span>Codex</span>
+                </span>
+              </div>
+              <span class="status-pill">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6.75" stroke="#111827" stroke-width="1.5"/>
+                  <path d="M5.2 8.2 L7.1 10.1 L10.9 6.1" stroke="#111827" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Returned
+              </span>
+            </div>
 
-  /* Center outgoing folded-note accent & return Compare pill (centered at x=515) */
-  .note-mark {
-    position: absolute;
-    left: 493px;
-    top: 44px;
-    width: 44px;
-    height: 42px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .compare-tag {
-    position: absolute;
-    left: 465px;
-    top: 280px;
-    width: 100px;
-    height: 32px;
-    border-radius: 999px;
-    background: ${c.compareBg};
-    border: 1.5px solid ${c.compareBorder};
-    font-family: "Martian Mono", monospace;
-    font-size: 12px;
-    color: ${c.compareText};
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
+            <div class="reply-row">
+              <span class="quote-bar" aria-hidden="true"></span>
+              <p class="reply-text">A long patch can lose its beginning without warning.</p>
+            </div>
 
-  /* Right: Three quiet local CLI pills */
-  .targets {
-    position: absolute;
-    right: 52px;
-    top: 62px;
-    width: 288px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .agent-pill {
-    height: 70px;
-    border-radius: 999px;
-    background: ${c.pillBg};
-    border: 1.25px solid ${c.pillBorder};
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-  }
-  .agent-name {
-    font-size: 18px;
-    font-weight: 550;
-    letter-spacing: -0.015em;
-    color: ${c.ink};
-    line-height: 1.15;
-  }
-  .agent-cli {
-    font-family: "Martian Mono", monospace;
-    font-size: 11.5px;
-    color: ${c.subtle};
-    line-height: 1.2;
-  }
-</style>
-</head>
-<body>
-  <div class="scene">
-    <svg class="arcs" viewBox="0 0 1000 360" fill="none" aria-hidden="true">
-      <!-- Outgoing arc: cleanly from right edge of Claude Code (x=370) to centered note (x=515) -->
-      <path d="M380 168 C410 104 442 70 480 65" stroke="${c.arc}" stroke-width="2.1" stroke-linecap="round"/>
-      <!-- Outgoing arc: centered note to right targets (x=660) -->
-      <path d="M550 65 C588 68 618 78 648 94" stroke="${c.arc}" stroke-width="2.1" stroke-linecap="round"/>
-      <path d="M640 82 L650 95 L635 97" stroke="${c.arc}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-
-      <!-- Return arc: from lower-left of right targets through centered Compare pill -->
-      <path d="M648 242 C626 270 602 288 577 296" stroke="${c.arc}" stroke-width="2.1" stroke-linecap="round"/>
-      <!-- Return arc: Compare pill back to right edge of Claude Code -->
-      <path d="M453 296 C424 288 400 270 380 242" stroke="${c.arc}" stroke-width="2.1" stroke-linecap="round"/>
-      <path d="M377 254 L379 240 L392 246" stroke="${c.arc}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-
-    <div class="host-card">
-      <div class="host-label">Claude Code</div>
-      <div class="host-prompt">Review this plan through Ennodia.</div>
-      <div class="return-badge">Findings returned in place</div>
-    </div>
-
-    <div class="note-mark">${handInkedNoteSvg(c.noteColor, c.noteStroke)}</div>
-    <div class="compare-tag">Compare</div>
-
-    <div class="targets">
-      <div class="agent-pill">
-        <span class="agent-name">Codex</span>
-        <span class="agent-cli">codex exec</span>
+            <div class="composer" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+                <path d="M3.2 4.2 L16.8 10 L3.2 15.8 L5.6 10 Z" fill="${c.sendIcon}"/>
+              </svg>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="agent-pill">
-        <span class="agent-name">OpenCode</span>
-        <span class="agent-cli">opencode run</span>
-      </div>
-      <div class="agent-pill">
-        <span class="agent-name">Antigravity</span>
-        <span class="agent-cli">agy</span>
+
+      <!-- Right peeking agent window: Antigravity + OpenCode -->
+      <div class="side-tray side-tray-right">
+        <div class="side-window">
+          <div class="side-head side-head-right">
+            <span class="side-icon">${assets.antigravity}</span>
+            <span class="side-icon side-icon-opencode">${c.opencode}</span>
+          </div>
+          <div class="side-body">
+            <div class="skel-group">
+              <div class="skel-line" style="width: 64%;"></div>
+              <div class="skel-line soft" style="width: 86%;"></div>
+              <div class="skel-line" style="width: 74%;"></div>
+            </div>
+            <div class="skel-group">
+              <div class="skel-line soft" style="width: 82%;"></div>
+              <div class="skel-line" style="width: 66%;"></div>
+              <div class="skel-line soft" style="width: 76%;"></div>
+              <div class="skel-line" style="width: 52%;"></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
