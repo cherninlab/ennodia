@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting guide
+    url: https://ennodia.cherninlab.com/docs/guides/troubleshooting/
+    about: Check setup, sign-in, and harness diagnostics before opening an issue.
+  - name: Report a security vulnerability
+    url: https://github.com/cherninlab/ennodia/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.

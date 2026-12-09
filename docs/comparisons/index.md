@@ -21,13 +21,13 @@ purposes.
 
 | Question | Page |
 | --- | --- |
-| Is Ennodia a hosted multi-model API? | <span class="agent-logo agent-logo--openrouter" aria-hidden="true"></span>[Ennodia vs OpenRouter](./openrouter/) |
-| Is Ennodia a side-by-side chatbot user interface (UI)? | [Ennodia vs ChatHub](./chathub/) |
-| Is Ennodia a graph runtime for agents? | <span class="agent-logo agent-logo--langgraph" aria-hidden="true"></span>[Ennodia vs LangGraph](./langgraph/) |
-| Is Ennodia like AutoGen? | [Ennodia vs AutoGen](./autogen/) |
-| Is Ennodia a general-purpose agent framework? | [Ennodia vs Agent Frameworks](./agent-frameworks/) |
-| Is Ennodia an ensemble or Mixture-of-Agents system? | [Ennodia vs Mixture-of-Agents and Ensembles](./mixture-of-agents/) |
-| Is Ennodia model merging? | [Ennodia vs Model Merging](./model-merging/) |
+| Is Ennodia a hosted multi-model API? | <span class="agent-logo agent-logo--openrouter" aria-hidden="true"></span>[Ennodia vs OpenRouter](./openrouter.md) |
+| Is Ennodia a side-by-side chatbot user interface (UI)? | [Ennodia vs ChatHub](./chathub.md) |
+| Is Ennodia a graph runtime for agents? | <span class="agent-logo agent-logo--langgraph" aria-hidden="true"></span>[Ennodia vs LangGraph](./langgraph.md) |
+| Is Ennodia like AutoGen? | [Ennodia vs AutoGen](./autogen.md) |
+| Is Ennodia a general-purpose agent framework? | [Ennodia vs Agent Frameworks](./agent-frameworks.md) |
+| Is Ennodia an ensemble or Mixture-of-Agents system? | [Ennodia vs Mixture-of-Agents and Ensembles](./mixture-of-agents.md) |
+| Is Ennodia model merging? | [Ennodia vs Model Merging](./model-merging.md) |
 | What is the broader pattern? | [Second Opinions as Infrastructure](/docs/concepts/second-opinions/) |
 
 ## What Ennodia is

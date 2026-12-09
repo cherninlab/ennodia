@@ -19,11 +19,16 @@
   },
   "keywords": [
     "ai",
-    "agents",
+    "ai-agents",
     "api",
     "byok",
+    "claude-code",
+    "cli",
+    "codex",
     "local",
-    "openai-compatible"
+    "multi-agent",
+    "openai-compatible",
+    "opencode"
   ],
   "files": [
     "bin/ennodia-io",

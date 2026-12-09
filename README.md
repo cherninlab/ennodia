@@ -3,6 +3,12 @@
   <img alt="Ennodia" src="docs/assets/logo.svg" width="235" height="50">
 </picture>
 
+<p>
+  <a href="https://github.com/cherninlab/ennodia/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/cherninlab/ennodia/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://www.npmjs.com/package/ennodia"><img alt="npm version" src="https://img.shields.io/npm/v/ennodia?style=flat"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/github/license/cherninlab/ennodia?style=flat"></a>
+</p>
+
 # Keep your favorite agent. Bring in the others
 
 You like working in Claude Code, but you want Codex's opinion on a plan.
@@ -24,7 +30,7 @@ Ennodia is a free, open-source set of tools for calling other agents installed o
 It uses their configured access, including existing subscriptions where supported.
 The same connection works in other directions, across supported agents.
 
-[Get started](#try-it-with-your-agents) · [See recorded exchanges](https://ennodia.cherninlab.com/examples/exchanges/)
+[Get started](#try-it-with-your-agents) · [Supported agents](#supported-agents) · [See recorded exchanges](https://ennodia.cherninlab.com/examples/exchanges/) · [Comparisons](https://ennodia.cherninlab.com/docs/comparisons/)
 
 ## More than a second opinion
 
@@ -81,9 +87,6 @@ It includes its runtime and bundled skills.
 Ennodia calls each supported agent through its command-line interface (CLI).
 A browser-only chat cannot launch these local programs.
 
-Supported agents: Codex CLI, Claude Code, OpenCode, Kilo Code, Kiro CLI, Cline CLI, Hermes Agent, and Antigravity.
-Available models and tools depend on each installation.
-
 Then use the opening review request on a real plan or change.
 Check the findings against your work and decide what to use.
 
@@ -92,11 +95,9 @@ The other agent does not automatically receive your full conversation.
 You may need to identify a missing file or decision, supply more context, or approve access.
 
 [Quickstart](https://ennodia.cherninlab.com/docs/getting-started/) ·
-[Agent compatibility and setup](https://ennodia.cherninlab.com/docs/reference/supported-harnesses/) ·
 [Troubleshooting](https://ennodia.cherninlab.com/docs/guides/troubleshooting/)
 
-<details>
-<summary>Manual MCP setup</summary>
+### Manual MCP setup
 
 Ennodia runs as a local MCP server that your client starts.
 Add it through your client's supported configuration method.
@@ -124,7 +125,23 @@ Reload tools or restart the client when required.
 [Installation instructions](https://ennodia.cherninlab.com/docs/install/) ·
 [Tool reference](https://ennodia.cherninlab.com/docs/reference/mcp-tools/)
 
-</details>
+## Supported agents
+
+Ennodia connects to installed agents through their public CLIs.
+Available models, tools, and permissions depend on each local installation.
+
+| Agent | Adapter ID | Local CLI | Default behavior |
+| --- | --- | --- | --- |
+| Claude Code | `claude-code` | `claude -p` | Runs without permission-bypass flags. |
+| Codex CLI | `codex` | `codex exec` | Uses read-only sandboxing by default. |
+| OpenCode | `opencode` | `opencode run` | Retries startup database-lock conflicts. |
+| Kilo Code | `kilo` | Kilo CLI | Uses the supported CLI when installed. |
+| Kiro CLI | `kiro` | Kiro CLI | Uses the supported CLI when installed. |
+| Cline CLI | `cline` | `cline --json` | Runs with auto-approval off. |
+| Hermes Agent | `hermes-agent` | Hermes Agent CLI | Uses the supported CLI when installed. |
+| Antigravity | `antigravity` | `agy` | Supports browser-oriented review tasks. |
+
+[Agent compatibility and setup](https://ennodia.cherninlab.com/docs/reference/supported-harnesses/)
 
 ## Costs and data
 
@@ -165,5 +182,9 @@ Stay where you like.
 
 [Task recipes](https://ennodia.cherninlab.com/docs/guides/recipes/) ·
 [Agent Skills](https://ennodia.cherninlab.com/docs/guides/agent-skills/) ·
+[Comparisons](https://ennodia.cherninlab.com/docs/comparisons/) ·
 [Documentation](https://ennodia.cherninlab.com/docs/) ·
-[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Changelog](CHANGELOG.md) ·
+[Security](SECURITY.md) ·
+[Contributing](CONTRIBUTING.md) ·
+[MIT license](LICENSE)

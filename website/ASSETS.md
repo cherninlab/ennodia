@@ -157,7 +157,6 @@ dependencies.
 ### developers
 
 - Website asset: `public/illustrations/developers.webp`
-- Generated source: `/Users/theochernin/.codex/generated_images/01a076d9-c412-7793-9daf-d24b751b9c39/exec-4825234a-3a52-462f-a637-229790a9c855.png`
 - Edit target: the corresponding illustration from commit `d5bf838`.
 
 Exact edit prompt:
@@ -172,7 +171,6 @@ Retain tactile hand-drawn stipple shading at the objects' lower edges, but reduc
 ### students
 
 - Website asset: `public/illustrations/students.webp`
-- Generated source: `/Users/theochernin/.codex/generated_images/01a076d9-c412-7793-9daf-d24b751b9c39/exec-3a99a056-9739-47e2-b3c9-9a5c68dac734.png`
 - Edit target: the corresponding illustration from commit `d5bf838`.
 
 Exact edit prompt:
@@ -187,7 +185,6 @@ Retain tactile hand-drawn stipple shading at the objects' lower edges but use cl
 ### sales
 
 - Website asset: `public/illustrations/sales.webp`
-- Generated source: `/Users/theochernin/.codex/generated_images/01a076d9-c412-7793-9daf-d24b751b9c39/exec-d5a395f1-447e-4a3a-b502-d42d2b9d3a7e.png`
 - Edit target: the corresponding illustration from commit `d5bf838`.
 
 Exact edit prompt:
@@ -217,7 +214,6 @@ were applied. The generated source files are local provenance, not runtime asset
 ### developers — neutral background
 
 - Website asset: `public/illustrations/developers.webp`
-- Generated source: `/Users/theochernin/.codex/generated_images/01a0813c-1c28-77d1-8e8c-fa4f56995ca4/exec-2d418395-de0e-48e1-a518-8f98b9ea9b62.png`
 - Edit target: the corresponding September 6 refined WebP documented above.
 
 Exact edit prompt:
@@ -233,7 +229,6 @@ Predominantly crisp black ink. Retain only the existing orange highlighted code 
 ### students — neutral background
 
 - Website asset: `public/illustrations/students.webp`
-- Generated source: `/Users/theochernin/.codex/generated_images/01a0813c-1c28-77d1-8e8c-fa4f56995ca4/exec-12c77785-9766-449c-bd82-a2041c2849e6.png`
 - Edit target: the corresponding September 6 refined WebP documented above.
 
 Exact edit prompt:
@@ -249,7 +244,6 @@ Predominantly crisp black ink. Retain only the existing tiny purple circle on th
 ### sales — neutral background
 
 - Website asset: `public/illustrations/sales.webp`
-- Generated source: `/Users/theochernin/.codex/generated_images/01a0813c-1c28-77d1-8e8c-fa4f56995ca4/exec-9af2de44-d852-4c60-8075-51ccc57e887a.png`
 - Edit target: the corresponding September 6 refined WebP documented above.
 
 Exact edit prompt:
