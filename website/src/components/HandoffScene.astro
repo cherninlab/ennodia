@@ -1,0 +1,94 @@
+---
+import { ArrowRight, ArrowUp, Check } from "@lucide/astro";
+import logo from "../../../docs/assets/logo.svg?url";
+import claude from "../../../docs/assets/agents/claudecode-color.svg?url";
+import codex from "../../../docs/assets/agents/codex-transparent.svg?url";
+import antigravity from "../../../docs/assets/agents/antigravity-color.svg?url";
+import opencode from "../../../docs/assets/agents/opencode-light.svg?url";
+---
+<figure class="handoff-scene" aria-label="Claude Code conversation using Ennodia to get a patch review from Codex and return the finding in place">
+  <div class="handoff-stage">
+    <div class="handoff-side handoff-side-left" aria-hidden="true">
+      <div class="handoff-side-head handoff-side-head-left">
+        <span class="logo-slot logo-codex-lg"><img src={codex} alt="" width="36" height="36" /></span>
+      </div>
+      <div class="handoff-side-body">
+        <div class="handoff-skel-group">
+          <span class="handoff-skel" style="width:76%"></span>
+          <span class="handoff-skel soft" style="width:92%"></span>
+          <span class="handoff-skel" style="width:66%"></span>
+          <span class="handoff-skel soft" style="width:82%"></span>
+        </div>
+        <div class="handoff-skel-group">
+          <span class="handoff-skel soft" style="width:72%"></span>
+          <span class="handoff-skel" style="width:86%"></span>
+          <span class="handoff-skel soft" style="width:58%"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="handoff-hero-win">
+      <div class="handoff-chat-head">
+        <div class="handoff-chat-brand">
+          <span class="logo-slot logo-claude-lg"><img src={claude} alt="" width="32" height="32" /></span>
+          <span>Claude Code</span>
+        </div>
+        <div class="handoff-mobile-agents" aria-hidden="true">
+          <span class="logo-slot logo-codex-sm"><img src={codex} alt="" width="24" height="24" /></span>
+          <span class="logo-slot logo-antigravity-sm"><img src={antigravity} alt="" width="20" height="20" /></span>
+          <span class="logo-slot logo-opencode-sm"><img src={opencode} alt="" width="15" height="18" /></span>
+        </div>
+      </div>
+
+      <div class="handoff-chat-body">
+        <p class="handoff-user-bubble">Get Codex’s opinion on this patch</p>
+
+        <div class="handoff-tool-card">
+          <div class="handoff-tool-left">
+            <img class="handoff-wordmark" src={logo} alt="Ennodia" width="94" height="20" />
+            <ArrowRight class="handoff-tool-arrow" size={17} stroke-width={2} aria-hidden="true" />
+            <span class="handoff-tool-agent">
+              <span class="logo-slot logo-codex-md"><img src={codex} alt="" width="32" height="32" /></span>
+              <span class="handoff-tool-agent-name">Codex</span>
+            </span>
+          </div>
+          <span class="handoff-returned">
+            <Check size={14} stroke-width={2.4} aria-hidden="true" />
+            Returned
+          </span>
+        </div>
+
+        <div class="handoff-reply">
+          <span class="handoff-quote-bar" aria-hidden="true"></span>
+          <p>A long patch can lose its beginning without warning.</p>
+        </div>
+
+        <div class="handoff-composer" aria-hidden="true">
+          <span class="handoff-send-circle">
+            <ArrowUp size={15} stroke-width={2.1} />
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="handoff-side handoff-side-right" aria-hidden="true">
+      <div class="handoff-side-head handoff-side-head-right">
+        <span class="logo-slot logo-antigravity-lg"><img src={antigravity} alt="" width="30" height="30" /></span>
+        <span class="logo-slot logo-opencode-lg"><img src={opencode} alt="" width="22" height="27" /></span>
+      </div>
+      <div class="handoff-side-body">
+        <div class="handoff-skel-group">
+          <span class="handoff-skel" style="width:64%"></span>
+          <span class="handoff-skel soft" style="width:86%"></span>
+          <span class="handoff-skel" style="width:74%"></span>
+        </div>
+        <div class="handoff-skel-group">
+          <span class="handoff-skel soft" style="width:82%"></span>
+          <span class="handoff-skel" style="width:66%"></span>
+          <span class="handoff-skel soft" style="width:76%"></span>
+          <span class="handoff-skel soft" style="width:52%"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</figure>

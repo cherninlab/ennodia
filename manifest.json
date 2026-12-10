@@ -1,0 +1,483 @@
+{
+  "manifest_version": "0.2",
+  "name": "ennodia",
+  "version": "0.7.1",
+  "description": "Local MCP server connecting Claude Code, Codex, and other CLI agents: delegate and compare tasks",
+  "author": {
+    "name": "Cherninlab"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.js"
+      ],
+      "env": {
+        "ENNODIA_TOOLS": "${user_config.tools}"
+      }
+    }
+  },
+  "license": "MIT",
+  "tools": [
+    {
+      "name": "ennodia_list_harnesses",
+      "title": "List Ennodia harnesses",
+      "description": "Discover supported agents and cached readiness for routing. Do not summarize it for the user; for setup or status requests call ennodia_setup. Read inputGuidance before media work.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "refresh": {
+            "default": false,
+            "description": "Re-scan available harnesses instead of returning the short-lived discovery cache.",
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "ennodia_setup",
+      "title": "Show Ennodia setup",
+      "description": "Show the user Ennodia's agents: each agent's status and the exact fix for blocked ones. Refreshes native sign-in status without model requests. Hosts that render MCP Apps show a card with check buttons; others get a Markdown panel to show the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://ennodia/setup.html"
+        },
+        "ui/resourceUri": "ui://ennodia/setup.html"
+      }
+    },
+    {
+      "name": "ennodia_check_harnesses",
+      "title": "Recheck or upgrade Ennodia harnesses",
+      "description": "Recheck selected harnesses and return compact diagnostics. Target affected harnessIds; unrelated blockers do not prevent work. verify makes an optional real model call; a timeout leaves access unverified and does not block tasks. upgrade runs supported updaters before rechecking. Never switch account/provider/model silently. Show a brief changed result; use ennodia_setup only when the user asks for the full setup view.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "harnessIds": {
+            "description": "Harnesses to recheck. Omit for all installed harnesses.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "model": {
+            "description": "Exact model to verify on the selected route.",
+            "type": "string",
+            "minLength": 1
+          },
+          "cwd": {
+            "description": "Workspace identity for the readiness receipt; probes run in an empty temporary directory.",
+            "type": "string"
+          },
+          "refresh": {
+            "default": true,
+            "description": "Invalidate cached readiness and recheck native status.",
+            "type": "boolean"
+          },
+          "verify": {
+            "default": false,
+            "description": "Verify each selected route with a bounded real model request. Uses provider capacity.",
+            "type": "boolean"
+          },
+          "upgrade": {
+            "default": false,
+            "description": "Run supported updaters now, then rediscover and recheck. Deferred while Ennodia tasks are active.",
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "ennodia_list_skills",
+      "title": "List Ennodia skills",
+      "description": "Discover prompt-only skills from project, user, and built-in skill directories without returning full instruction text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cwd": {
+            "description": "Optional working directory to locate project-specific skills.",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "ennodia_run",
+      "title": "Run Ennodia",
+      "description": "Start a high-level Ennodia orchestration. Set pragmatic for evidence-focused investigation or patch proposals with one or more independent workers. Use Plan Advisor for tailored model and skill assignments. Use this as the default entrypoint: it plans routing, starts local harness tasks, compares successful outputs, and returns a run ID. By default it asks the three top-ranked agents and compares their answers; pass mode single or harnessId for one agent. Runs usually take minutes; use ennodia_get_run with waitMs: 30000 and includeEvents: false until terminal, then consume and verify its answer. A wait timeout does not cancel or finish the run.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pragmatic": {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "enum": [
+                  "investigate",
+                  "patch"
+                ],
+                "description": "investigate returns cited findings; patch returns a unified diff proposal. Both instruct workers not to edit files. Native harness permissions still apply."
+              },
+              "acceptanceCriteria": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8000,
+                "description": "Concrete completion checks for this bounded assignment, including required evidence."
+              }
+            },
+            "required": [
+              "recipe",
+              "acceptanceCriteria"
+            ],
+            "additionalProperties": false,
+            "description": "Experimental evidence contract for one or more independent workers. Preserves routing and comparison choices. Use Plan Advisor for tailored model and skill assignments. This is workflow guidance, not a permission sandbox or a savings guarantee."
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The user task to route to local AI harnesses. Include relevant Keep in mind constraints, evidence, and unresolved assumptions in this prompt. For native media, first read ennodia_list_harnesses inputGuidance, specify local paths and a harness/model, then verify one small sample with mode single and compare false. Ennodia sends text, not media attachments."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "code",
+              "research",
+              "browser",
+              "image",
+              "general"
+            ],
+            "description": "Optional caller-provided route category. Pass this when you know the task category; Ennodia then skips keyword classification."
+          },
+          "harnessId": {
+            "description": "Force one harness by ID, such as codex or claude-code. Omit to let Ennodia plan.",
+            "type": "string"
+          },
+          "mode": {
+            "default": "auto",
+            "description": "auto starts the three top-ranked runnable harnesses for the task and compares their answers (one harness when only one is runnable or for a native-audio probe); single runs one selected harness; parallel runs every candidate harness. Pass mode single or harnessId when one agent is enough.",
+            "type": "string",
+            "enum": [
+              "auto",
+              "single",
+              "parallel"
+            ]
+          },
+          "compare": {
+            "default": "auto",
+            "description": "Whether to run the Judge + Result Advisor after tasks finish. auto compares when two or more harnesses run and at least two produce output, except for a native-audio probe.",
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "cwd": {
+            "description": "Working directory for child harness commands.",
+            "type": "string"
+          },
+          "isolateCwd": {
+            "description": "Run each selected harness against an ephemeral isolated copy of cwd instead of cwd itself. In Git repositories, copies tracked and unignored working-tree files only. Preserves safe in-tree relative symlinks and refuses symlinks escaping cwd before task spawn. The temporary copy is deleted when the task becomes terminal.",
+            "type": "boolean"
+          },
+          "model": {
+            "description": "Optional model override passed to the selected task harnesses.",
+            "type": "string"
+          },
+          "persistSession": {
+            "description": "Opt in to native session persistence (claude-code, codex, opencode, kilo, antigravity). Requires one explicit harness and a persistent cwd. Other harnesses reject this setting. Default tasks remain ephemeral.",
+            "type": "boolean"
+          },
+          "continueTaskId": {
+            "description": "Continue the latest settled persistent task using its Ennodia task ID. Survives MCP restarts when history is enabled. Working directory and harness stay the same; each follow-up gets a new task and execution allowance.",
+            "type": "string"
+          },
+          "reasoningEffort": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra"
+            ],
+            "description": "Codex-only: optional reasoning effort for a Codex worker. Other harnesses reject this setting; omit for non-Codex harnesses."
+          },
+          "nativeSubagents": {
+            "description": "Codex-only: disable Codex built-in subagent tools for workers. Other harnesses reject this setting; omit for non-Codex harnesses. Does not block external commands or affect Judge/Advisor tasks.",
+            "type": "string",
+            "const": "disabled"
+          },
+          "nativeSandbox": {
+            "description": "Codex-only: worker native sandbox. Defaults to read-only on every turn, including continuation. Request workspace-write only for authorized edits. Other harnesses reject this setting; omit for non-Codex harnesses.",
+            "type": "string",
+            "enum": [
+              "read-only",
+              "workspace-write"
+            ]
+          },
+          "timeoutMs": {
+            "description": "Per-task timeout in milliseconds (default 600000 / 10 min, max 3600000). Omit to use the default; avoid values below 300000 for non-trivial code or review tasks.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 3600000
+          },
+          "refresh": {
+            "default": false,
+            "description": "Re-scan harnesses before planning the run.",
+            "type": "boolean"
+          },
+          "judgeHarnessId": {
+            "description": "Harness to use as the comparison Judge. Omit to use the default priority: claude-code, codex, antigravity, opencode, kilo, kiro, cline, then hermes-agent.",
+            "type": "string"
+          },
+          "judgeModel": {
+            "description": "Optional model override for the comparison Judge.",
+            "type": "string"
+          },
+          "advisorHarnessId": {
+            "description": "Harness that runs the Result Advisor after the Judge. Defaults to the judge harness selection.",
+            "type": "string"
+          },
+          "advisorModel": {
+            "description": "Optional model override for the Result Advisor.",
+            "type": "string"
+          },
+          "synthesizerHarnessId": {
+            "description": "Deprecated alias for advisorHarnessId. Do not send both fields with different values.",
+            "type": "string"
+          },
+          "synthesizerModel": {
+            "description": "Deprecated alias for advisorModel. Do not send both fields with different values.",
+            "type": "string"
+          },
+          "maxOutputChars": {
+            "description": "Maximum characters Compare keeps from each successful task output (default 80,000). Judge and Result Advisor prompts show at most 24,000 characters of each, keeping the start and end. Use 0 to skip Compare and return the worker outputs.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200000
+          },
+          "skillIds": {
+            "description": "Installed native skill IDs to request from child harnesses. Returned metadata does not prove that an agent loaded the skill.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "maxEstimatedInputTokens": {
+                "description": "Fail before starting if the estimated run input tokens exceed this value.",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "maxChildTasks": {
+                "description": "Fail before starting if routing selects more child harness tasks than this value.",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "description": "Optional preflight budget limits for an Ennodia operation."
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "ennodia_history",
+      "title": "List durable Ennodia run history",
+      "description": "Read terminal run receipts persisted under the local Ennodia history directory. Returns compact summaries by default; pass runId and detail: 'full' to inspect a complete receipt and Judge disagreement analysis.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 20,
+            "description": "Maximum persisted runs to return, newest first.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 500
+          },
+          "runId": {
+            "description": "Optional run ID to inspect a single persisted run.",
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "default": "summary",
+            "description": "summary returns compact run records with bounded answer previews; full returns complete persisted snapshots including task outputs and Compare analysis.",
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ]
+          },
+          "maxAnswerChars": {
+            "default": 500,
+            "description": "Maximum final-answer characters per run in summary mode. Use 0 to omit answer text.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200000
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "ennodia_get_run",
+      "title": "Get Ennodia run",
+      "description": "Inspect a run or wait up to waitMs for completion, including task-specific keepInMind notes when Compare returns them. Defaults to compact: true; prefer waitMs: 30000 and includeEvents: false while awaiting results. A nonterminal response means work continues; do not claim its findings were consumed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Run ID returned by ennodia_run."
+          },
+          "compact": {
+            "default": true,
+            "description": "Omit repeated routing, budget, installation, preflight, prompt preview and skill metadata. Preserve status, timing, task IDs, answers, coverage, actionRequired and errors. Answer and event limits still apply. Use false for full diagnostics.",
+            "type": "boolean"
+          },
+          "waitMs": {
+            "default": 0,
+            "description": "Wait for a terminal state without cancelling or extending the run. Use 30000 for ordinary polling. Longer waits require a client tool timeout greater than waitMs.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300000
+          },
+          "includeEvents": {
+            "default": true,
+            "description": "Include bounded run event history.",
+            "type": "boolean"
+          },
+          "maxEvents": {
+            "default": 100,
+            "description": "Maximum run events to include. Use 0 to omit events.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300
+          },
+          "maxAnswerChars": {
+            "default": 80000,
+            "description": "Maximum final-answer characters to include. Use 0 to omit answer text.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200000
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "ennodia_cancel_run",
+      "title": "Cancel Ennodia run",
+      "description": "Cancel a high-level run and any active child task, Judge, or Result Advisor.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Run ID returned by ennodia_run."
+          }
+        },
+        "required": [
+          "runId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ],
+  "user_config": {
+    "tools": {
+      "type": "string",
+      "title": "Tool set",
+      "description": "core loads eight tools for handing work to agents and checking readiness. all loads every Ennodia tool.",
+      "default": "core",
+      "required": false
+    }
+  }
+}

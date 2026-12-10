@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "ignoreDeprecations": "6.0",
+    "types": ["bun"],
+    "baseUrl": ".",
+    "paths": {
+      "ennodia": ["./src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "packages/ennodia-io/src/**/*.ts"]
+}

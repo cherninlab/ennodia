@@ -1,0 +1,37 @@
+# Environment files
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.bun-build
+website/.astro/
+website/src/content/docs/docs/
+bench/results/*
+!bench/results/.gitkeep
+
+# Local tool and agent state
+.wrangler/
+.kiro/
+.opencode/
+.claude/launch.json
+.claude/settings.local.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+.tmp/
+repomix-output.*
+*.mcpb
+*.tgz
+*.log
+
+# Python bytecode from the bench scripts
+__pycache__/

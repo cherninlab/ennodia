@@ -1,0 +1,371 @@
+@import "../../../docs/assets/agent-font/ennodia-agents.css";
+
+/* Docs theme: matches the landing page cool-neutral palette and geometry.
+   Crisp slate-white ground, pure white subtly elevated cards and code blocks,
+   Geist across the entire interface, cobalt blue for links and accents,
+   luminous golden yellow for the active page. */
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist-latin-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist-latin-italic-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"] {
+  color-scheme: light;
+  --sl-color-accent-low: #ffe047;
+  --sl-color-accent: #0052d4;
+  --sl-color-accent-high: #0f172a;
+  --sl-color-white: #0f172a;
+  --sl-color-gray-1: #1e293b;
+  --sl-color-gray-2: #334155;
+  --sl-color-gray-3: #4b5563;
+  --sl-color-gray-4: #7c8798;
+  --sl-color-gray-5: #cbd5e1;
+  --sl-color-gray-6: #dce2ec;
+  --sl-color-gray-7: #edf1f6;
+  --sl-color-black: #f5f7fa;
+  --sl-color-text: #4b5563;
+  --sl-color-text-accent: #0f172a;
+  --sl-color-text-invert: #ffffff;
+  --sl-color-bg: #f5f7fa;
+  --sl-color-bg-nav: #f5f7fa;
+  --sl-color-bg-sidebar: #f5f7fa;
+  --sl-color-bg-inline-code: #edf1f6;
+  --sl-color-bg-accent: #0f172a;
+  --sl-color-hairline-light: #dce2ec;
+  --sl-color-hairline: #dce2ec;
+  --sl-color-hairline-shade: #dce2ec;
+  --sl-color-backdrop-overlay: rgba(15, 23, 42, 0.42);
+  --sl-font: "Geist", Arial, Helvetica, sans-serif;
+  --sl-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sl-line-height: 1.72;
+  --sl-line-height-headings: 1.08;
+  --sl-content-width: 45rem;
+  --sl-sidebar-width: 17.5rem;
+}
+
+html,
+body {
+  background: #f5f7fa;
+}
+
+body {
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.header {
+  border-bottom-color: #dce2ec !important;
+}
+
+.site-title {
+  color: #0f172a;
+  letter-spacing: 0;
+}
+
+.site-title img {
+  height: 1.65rem;
+}
+
+starlight-theme-select {
+  display: none;
+}
+
+.sidebar-pane {
+  background: #f5f7fa !important;
+}
+
+.sidebar-content {
+  gap: 1.25rem;
+  padding-top: 1.25rem !important;
+}
+
+.sidebar-content a,
+.sidebar-content summary {
+  border-radius: 10px;
+  color: #4b5563;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sidebar-content a[aria-current="page"] {
+  color: #111827;
+  background: linear-gradient(180deg, #ffe24a 0%, #ffc41f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 6px rgba(217, 155, 0, 0.18);
+  font-weight: 560;
+}
+
+.sidebar-content a:hover,
+.sidebar-content summary:hover {
+  color: #0f172a;
+  background: #edf1f6;
+}
+
+.sidebar-content a[aria-current="page"]:hover {
+  filter: brightness(1.02);
+}
+
+.sidebar-content .large {
+  color: #64748b;
+  font-family: var(--sl-font);
+  font-size: 0.72rem;
+  font-weight: 560;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.right-sidebar-panel {
+  color: #7c8798;
+}
+
+.right-sidebar-panel h2 {
+  color: #64748b !important;
+  font-family: var(--sl-font);
+  font-size: 0.72rem !important;
+  font-weight: 560;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.right-sidebar-panel a {
+  color: #4b5563 !important;
+}
+
+.right-sidebar-panel a:hover {
+  color: #0f172a !important;
+}
+
+.content-panel {
+  border-top-color: #dce2ec !important;
+}
+
+.content-panel:first-child {
+  padding-top: clamp(2.25rem, 5vw, 3.75rem) !important;
+}
+
+.sl-container {
+  max-width: 45rem !important;
+}
+
+.sl-markdown-content {
+  color: #4b5563;
+}
+
+.content-panel h1#_top {
+  max-width: 32ch;
+  margin-bottom: 1.25rem;
+  color: #0f172a;
+  font-size: clamp(2.25rem, 4.4vw, 3.25rem);
+  font-weight: 400;
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+}
+
+.content-panel h1#_top + p {
+  max-width: 44rem;
+  color: #4b5563;
+  font-size: 1.25rem;
+  line-height: 1.58;
+}
+
+.sl-markdown-content h1:not(:where(.not-content *)) {
+  max-width: 32ch;
+  margin-bottom: 1.25rem;
+  color: #0f172a;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  line-height: 1.06;
+}
+
+.sl-markdown-content h2:not(:where(.not-content *)) {
+  color: #0f172a;
+  font-size: clamp(1.625rem, 3vw, 2.125rem);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+
+.sl-markdown-content h3:not(:where(.not-content *)) {
+  color: #0f172a;
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.sl-markdown-content p:not(:where(.not-content *)),
+.sl-markdown-content li:not(:where(.not-content *)) {
+  color: #4b5563;
+  font-size: 1.0625rem;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: #0f172a;
+  text-decoration-color: #cbd5e1;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+  color: #0052d4;
+  text-decoration-color: #0052d4;
+}
+
+.sl-markdown-content code:not(:where(.not-content *)) {
+  border: 0;
+  border-radius: 6px;
+  padding: 0.14em 0.44em;
+  background: #edf1f6;
+  color: #0f172a;
+}
+
+.sl-markdown-content pre:not(:where(.not-content *)) {
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%);
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  color: #1e293b;
+}
+
+.sl-markdown-content pre code:not(:where(.not-content *)) {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.expressive-code {
+  --ec-codeBg: #ffffff !important;
+  --ec-codeFg: #1e293b !important;
+  --ec-brdCol: transparent !important;
+  --ec-frm-edBg: #edf1f6 !important;
+  --ec-frm-edActTabBg: #ffffff !important;
+  --ec-frm-edActTabIndTopCol: #0052d4 !important;
+  --ec-frm-edTabBarBrdCol: rgba(15, 23, 42, 0.06) !important;
+  --ec-tm-lineBg: transparent !important;
+  --ec-tm-lineBrdCol: transparent !important;
+}
+
+.expressive-code .frame pre,
+.expressive-code pre {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%) !important;
+  border: 0 !important;
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.04) !important;
+}
+
+.expressive-code pre,
+.expressive-code code,
+.expressive-code .ec-line,
+.expressive-code span {
+  color: #1e293b !important;
+}
+
+.expressive-code .copy button {
+  opacity: 1 !important;
+  background: #f1f4f9 !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  color: #334155 !important;
+}
+
+.expressive-code .copy button:focus-visible {
+  outline: 2px solid #0052d4 !important;
+  outline-offset: 3px !important;
+}
+
+.sl-markdown-content blockquote:not(:where(.not-content *)) {
+  border-inline-start-color: #0052d4;
+  color: #4b5563;
+}
+
+.sl-markdown-content table:not(:where(.not-content *)) {
+  border-color: #dce2ec;
+}
+
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  border-bottom-color: #dce2ec;
+}
+
+.sl-markdown-content th:not(:where(.not-content *)) {
+  color: #0f172a;
+}
+
+.pagination-links a {
+  border: 0 !important;
+  border-radius: 16px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%);
+  box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.04) !important;
+  transition: box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.pagination-links a:hover {
+  box-shadow: 0 10px 26px -8px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.08) !important;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 50rem) {
+  .site-title img {
+    height: 1.35rem;
+  }
+}
+
+.sl-markdown-content .agent-logo {
+  margin-inline-end: 0.35em;
+}
+
+.sl-markdown-content td:has(.agent-logo) {
+  white-space: nowrap;
+}
+
+/* Pill controls and clean tactile card corners across Starlight components. */
+site-search button {
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%) !important;
+  box-shadow: 0 3px 12px -3px rgba(15, 23, 42, 0.07), 0 0 0 1px rgba(15, 23, 42, 0.05) !important;
+}
+
+site-search kbd {
+  border-radius: 6px !important;
+  background: #edf1f6 !important;
+}
+
+site-search dialog {
+  border-radius: 20px !important;
+}
+
+.sl-badge {
+  border-radius: 999px !important;
+}
+
+.sl-link-card,
+.card,
+.starlight-aside,
+.expressive-code .frame,
+.expressive-code pre {
+  border-radius: 14px !important;
+}
+
+starlight-tabs [role="tab"] {
+  border-radius: 8px 8px 0 0 !important;
+}
+
+.sl-markdown-content :not(pre) > code {
+  border-radius: 6px !important;
+}
+
+.sl-markdown-content img {
+  border-radius: 14px !important;
+}

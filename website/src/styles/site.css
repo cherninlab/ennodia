@@ -1,0 +1,574 @@
+/* Shared Ennodia website system.
+
+   Type: Geist carries the entire interface, headings, prose, and labels.
+   Monospace is reserved strictly for literal code and command snippets.
+
+   Scale: each step is 1.2 to 1.5 times the previous one, so every size
+   reads as a different role. The landing uses four of them: 78, 25, 16,
+   and 13, with 11 for the labels inside figures.
+     13  figure text and captions, notes, navigation
+     16  carries content
+     19  long-form reading in articles
+     25  titles a section
+     36  a statement or a stat in articles
+     52  titles a page
+     78  the opening line, once
+
+   Color: running text is ink. Gray is for captions, notes, and parts of a
+   figure that are not in play. Cobalt blue means one thing: Ennodia's path,
+   and what comes back along it. Sunshine yellow highlights active state and
+   calls to action.
+
+   Rhythm: spacing steps by 8px. Text sits on a 4px baseline: 16px text on
+   24px lines, 13px text on 20px lines, 25px titles on 32px lines. */
+
+/* Agent logos as one-color glyphs. */
+@import "../../../docs/assets/agent-font/ennodia-agents.css";
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist-latin-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist-latin-italic-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --sans: "Geist", Arial, Helvetica, sans-serif;
+  --mono: "Geist", Arial, Helvetica, sans-serif;
+  --code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --size-small: 13px;
+  --size-body: 16px;
+  --size-lead: 19px;
+  --size-statement: 25px;
+  --size-title: 36px;
+  --size-page: 52px;
+  --size-display: clamp(52px, 5.8vw, 78px);
+
+  --paper: #f5f7fa;
+  --card: #ffffff;
+  --card-grad: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%);
+  --ink: #0f172a;
+  --subtle: #4b5563;
+  /* Long reading: near ink, so eyes do not tire over many paragraphs. */
+  --reading: #1e293b;
+  --muted: #7c8798;
+  --line: #dce2ec;
+  --field-line: #cbd5e1;
+  --hover: #edf1f6;
+  --accent: #0052d4;
+  --accent-wash: #ffe047;
+  --accent-wash-grad: linear-gradient(180deg, #ffe24a 0%, #ffc41f 100%);
+  --accent-wash-line: #e2ab12;
+
+  /* Pipeline stages in order: one cobalt hue, dark to light. */
+  --stage-1: #003a99;
+  --stage-2: #0052d4;
+  --stage-3: #4c86e8;
+
+  /* Spacing on a 4px base. Parts of one thing sit 4 to 16 apart, groups 24
+     to 32, sections 64 to 96. The column gap is the questions section's 72. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --column-gap: 72px;
+
+  /* Generous tactile card radii with pill controls. */
+  --radius: 20px;
+  --radius-sm: 12px;
+  --gutter: 48px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  scroll-padding-top: 28px;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--subtle);
+  font: 400 var(--size-body)/24px var(--sans);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+img,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+p,
+h1,
+h2,
+h3,
+h4,
+figure,
+blockquote,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+}
+
+ul[role="list"],
+ol[role="list"] {
+  list-style: none;
+  padding: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--ink);
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+/* Emphasis inside sentences: darker and slightly heavier. Names of agents use
+   600 instead, so they stay findable when scanning a list. */
+strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button svg,
+a svg {
+  flex-shrink: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  top: 0;
+  left: 20px;
+  z-index: 10;
+  padding: 15px;
+  background: var(--ink);
+  color: #ffffff;
+  transform: translateY(-120%);
+}
+
+.skip-link:focus {
+  transform: translateY(10px);
+}
+
+/* One column width for the whole site, so every page shares its edges. */
+.wrap {
+  width: min(1040px, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+
+/* Structural labels use the same Geist face with weight and subtle tracking. */
+.label,
+.figure-title,
+.segmented button {
+  font: 500 11.5px/1.5 var(--sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.label {
+  color: var(--subtle);
+}
+
+.figure-title {
+  color: var(--ink);
+}
+
+.figure-number {
+  margin-right: 10px;
+  color: var(--ink);
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: var(--size-small);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.text-link svg {
+  transition: transform 0.2s ease;
+}
+
+.text-link:hover svg {
+  transform: translate(2px, -2px);
+}
+
+/* Segmented control for tabs and figure settings. */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--card-grad);
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+
+.segmented button {
+  min-height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--subtle);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.segmented button:hover {
+  color: var(--ink);
+}
+
+.segmented button[aria-selected="true"],
+.segmented button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+/* Copy prompt */
+
+.try-prompt h2 {
+  margin-bottom: 12px;
+  color: var(--subtle);
+  font: 400 var(--size-body)/1.5 var(--sans);
+}
+
+.copy-address {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 20px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--card-grad);
+  box-shadow: 0 14px 36px -12px rgba(15, 23, 42, 0.13), 0 3px 10px -2px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff;
+}
+
+.copy-address p {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  color: var(--ink);
+  font-size: 15.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* A labeled button: an icon alone left readers guessing what it does. */
+.copy-address button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  min-width: 92px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 10px -2px rgba(15, 23, 42, 0.26);
+  color: #ffffff;
+  font: 500 var(--size-small)/1 var(--sans);
+  transition: filter 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.copy-address button:hover {
+  filter: brightness(1.1);
+}
+
+.copy-address button[data-copied] {
+  background: var(--accent-wash-grad);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 12px -2px rgba(217, 155, 0, 0.32);
+  color: var(--ink);
+}
+
+.check-icon,
+[data-copied] .copy-icon {
+  display: none;
+}
+
+[data-copied] .check-icon {
+  display: block;
+}
+
+.copy-feedback {
+  display: block;
+  color: var(--ink);
+  font-size: var(--size-small);
+  line-height: 1.5;
+}
+
+.copy-feedback:not(:empty) {
+  margin-top: var(--space-2);
+}
+
+.try-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-3);
+  font-size: var(--size-small);
+  line-height: 1.5;
+}
+
+/* Header */
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  height: 88px;
+}
+
+.site-header .home {
+  display: inline-flex;
+  color: var(--ink);
+}
+
+/* 13px is 0.81 of 16px, the ratio the inline wordmark uses to match Geist's
+   cap height. The logo reads at body size, one step above the navigation. */
+.site-header .wordmark {
+  width: auto;
+  height: 13px;
+}
+
+.site-header nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--card-grad);
+  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.04), inset 0 1px 0 #ffffff;
+  font-size: var(--size-small);
+}
+
+.site-header nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--subtle);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.site-header nav a:hover {
+  background: var(--hover);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.site-header nav a[aria-current="page"] {
+  background: var(--accent-wash-grad);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  color: #111827;
+  font-weight: 560;
+}
+
+/* Footer */
+
+.site-footer {
+  padding-top: 48px;
+  border-top: 1px solid var(--line);
+}
+
+.footer-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+  padding-bottom: 48px;
+}
+
+.footer-note p {
+  color: var(--ink);
+  font: 400 var(--size-statement)/1.4 var(--sans);
+  letter-spacing: -0.02em;
+}
+
+.star-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-wash-grad);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 18px -4px rgba(217, 155, 0, 0.36);
+  color: #111827;
+  font-size: 14px;
+  font-weight: 560;
+  white-space: nowrap;
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.star-link:hover {
+  filter: brightness(1.03);
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
+.star-link svg:first-child {
+  fill: none;
+  stroke: #111827;
+}
+
+.footer-base {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 28px;
+  padding: 0 0 34px;
+  font-size: var(--size-small);
+}
+
+.inline-wordmark {
+  display: inline-block;
+  width: auto;
+  height: 0.81em;
+  /* Match Geist's cap height, compensating for the SVG's space below its baseline. */
+  vertical-align: -0.051em;
+}
+
+/* On phones the scale keeps its roles and shrinks its three largest steps. */
+@media (max-width: 720px) {
+  :root {
+    --gutter: 20px;
+    --size-display: clamp(41px, 8.7vw, 60px);
+    --size-page: 40px;
+    --size-title: 32px;
+    --size-statement: 24px;
+  }
+
+  .site-header {
+    height: 76px;
+  }
+
+  .site-header nav {
+    gap: 2px;
+  }
+
+  .site-header nav a {
+    padding: 0 11px;
+  }
+
+  .copy-address {
+    border-radius: 16px;
+    padding: 6px 6px 6px 16px;
+  }
+
+  .footer-note {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 22px;
+  }
+}
+
+@media (max-width: 360px) {
+  :root {
+    --gutter: 16px;
+    --size-display: 38px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

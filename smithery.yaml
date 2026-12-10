@@ -1,0 +1,17 @@
+startCommand:
+  type: stdio
+  commandFunction: |-
+    (config) => ({
+      command: 'npx',
+      args: ['-y', 'ennodia'],
+      env: config.tools === 'all' ? { ENNODIA_TOOLS: 'all' } : {}
+    })
+
+configSchema:
+  type: object
+  properties:
+    tools:
+      type: string
+      enum: ["core", "all"]
+      default: "core"
+      description: "core loads the eight tools for handing work to agents and setting them up. all loads every Ennodia tool, which adds about 9,000 tokens of tool definitions to each session."

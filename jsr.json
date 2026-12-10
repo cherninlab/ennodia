@@ -1,0 +1,22 @@
+{
+  "$schema": "https://jsr.io/schema/config-file.v1.json",
+  "name": "@cherninlab/ennodia",
+  "version": "0.7.1",
+  "license": "MIT",
+  "exports": "./src/index.ts",
+  "publish": {
+    "include": [
+      "LICENSE",
+      "README.md",
+      "docs/**/*.md",
+      "docs/assets/**/*.svg",
+      "docs/assets/handoff-*.png",
+      "src/**/*.ts",
+      "skills/**/*"
+    ],
+    "exclude": [
+      "src/**/*.test.ts",
+      "src/dev/**"
+    ]
+  }
+}

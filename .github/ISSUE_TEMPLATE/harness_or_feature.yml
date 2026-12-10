@@ -1,0 +1,17 @@
+name: Harness or feature request
+description: Request a new local agent adapter or an Ennodia improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you want to do
+      description: Describe the workflow or capability that is missing today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: cli_surface
+    attributes:
+      label: Public CLI or API surface (for new harnesses)
+      description: Link to official docs and the non-interactive command. Ennodia uses documented CLI/API surfaces without permission-bypass flags by default.
