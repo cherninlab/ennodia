@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:lottie": "bun run scripts/build-lottie.ts",
     "sync:docs": "bun run scripts/sync-docs.ts",
     "dev": "bun run sync:docs && astro dev",
     "build": "bun run sync:docs && astro build --force",
